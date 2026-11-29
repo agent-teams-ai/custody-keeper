@@ -21,7 +21,6 @@ jobs:
     env:
       CARGO_TERM_COLOR: never
       RUST_BACKTRACE: '1'
-      NATIVE_FIXTURE_DEBT_ROOT: ${{ runner.temp }}/custody-fixture-debt-${{ github.run_id }}-${{ github.run_attempt }}
     defaults:
       run:
         shell: bash
@@ -36,7 +35,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../evidence
-          mkdir -m 0700 "$NATIVE_FIXTURE_DEBT_ROOT"
+          native_fixture_debt_root="$RUNNER_TEMP/custody-fixture-debt-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 0700 "$native_fixture_debt_root"
+          printf 'NATIVE_FIXTURE_DEBT_ROOT=%s\n' "$native_fixture_debt_root" >> "$GITHUB_ENV"
           {
             git rev-parse HEAD
             git rev-parse HEAD^{tree}
