@@ -1,0 +1,141 @@
+name: Native Guardian Fixture
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-fixture-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux-fixture:
+    name: Ubuntu 24.04 native development fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: never
+      RUST_BACKTRACE: '1'
+      NATIVE_FIXTURE_DEBT_ROOT: ${{ runner.temp }}/custody-fixture-debt-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: fixture-oracle
+    steps:
+      - name: Checkout actual source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Retain actual source and runner identity
+        run: |
+          set -euo pipefail
+          mkdir -p ../evidence
+          mkdir -m 0700 "$NATIVE_FIXTURE_DEBT_ROOT"
+          {
+            git rev-parse HEAD
+            git rev-parse HEAD^{tree}
+            git status --porcelain=v1
+            printf 'run_id=%s\nrun_attempt=%s\njob=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB"
+            printf 'repository=%s\nref=%s\nevent=%s\n' "$GITHUB_REPOSITORY" "$GITHUB_REF" "$GITHUB_EVENT_NAME"
+            printf 'runner_os=%s\nrunner_arch=%s\nimage_os=%s\nimage_version=%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unavailable}" "${ImageVersion:-unavailable}"
+            uname -a
+            cat /etc/os-release
+            sha256sum Cargo.lock rust-toolchain.toml ../.github/workflows/native-fixture.yml
+          } | tee ../evidence/identity.txt
+          git -C .. ls-files -z | (cd .. && xargs -0 sha256sum) > ../evidence/source-sha256.txt
+
+      - name: Install and verify the retained Rust toolchain
+        id: rust_tools
+        run: |
+          set -euo pipefail
+          toolchain="$(sed -nE 's/^channel = "([^"]+)"$/\1/p' rust-toolchain.toml)"
+          test "$toolchain" = '1.97.1'
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt --component clippy
+          active="$(rustup show active-toolchain | sed -n '1s/ .*//p')"
+          case "$active" in
+            "$toolchain"|"$toolchain"-*) ;;
+            *) printf 'Unexpected active Rust toolchain: %s\n' "$active" >&2; exit 1 ;;
+          esac
+          {
+            rustc --version --verbose
+            cargo --version
+            rustfmt --version
+            cargo clippy --version
+          } | tee ../evidence/toolchain.txt
+
+      - name: Export bounded offline development tools
+        id: offline_tools
+        run: |
+          set -euo pipefail
+          python3 ../scripts/export-offline-tooling.py 2>&1 | tee ../evidence/offline-tooling.log
+
+      - name: Retain offline development tools even when a native gate fails
+        if: ${{ always() && steps.offline_tools.outputs.ready == 'true' }}
+        id: offline_upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-offline-tooling-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.offline_tools.outputs.directory }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check 2>&1 | tee ../evidence/format.log
+
+      - name: Check the used native crates
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo clippy --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --all-targets -- -D warnings 2>&1 | tee ../evidence/clippy.log
+
+      - name: Run original library and binary tests
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --lib --bins 2>&1 | tee ../evidence/library-tests.log
+
+      - name: Run original Guardian process regression cases
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p execution-guardian --test guardian_evidence -- --test-threads=1 2>&1 | tee ../evidence/guardian-tests.log
+
+      - name: Run the negotiated real-process acceptance
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p execution-guardian --test negotiated_fixture -- --test-threads=1 --nocapture 2>&1 | tee ../evidence/negotiated-tests.log
+          sha256sum target/debug/negotiated-guardian-fixture target/debug/fixture-child > ../evidence/binaries-sha256.txt
+          test -z "$(git status --porcelain=v1 --untracked-files=no)"
+
+      - name: Retain unresolved state from this job's synthetic fixture root
+        if: always()
+        run: |
+          set -euo pipefail
+          if test -d "$NATIVE_FIXTURE_DEBT_ROOT"; then
+            test -z "$(find "$NATIVE_FIXTURE_DEBT_ROOT" -type l -print -quit)"
+            test -z "$(find "$NATIVE_FIXTURE_DEBT_ROOT" ! -type d ! -type f -print -quit)"
+            bytes="$(du -sb "$NATIVE_FIXTURE_DEBT_ROOT" | cut -f1)"
+            test "$bytes" -le 16777216
+            mkdir -p ../evidence
+            cp -a -- "$NATIVE_FIXTURE_DEBT_ROOT" ../evidence/unresolved-native-state
+          fi
+
+      - name: Retain original qualification evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30

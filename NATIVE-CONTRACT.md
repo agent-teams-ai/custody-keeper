@@ -1,0 +1,152 @@
+# Native custody owner contract preparation
+
+Status: **DRAFT FOR NATIVE OWNER REVIEW — NOT A FROZEN PROTOCOL OR RELEASE**.
+The ownership split below is selected by the accepted Runtime plan. Wire DTOs,
+artifact identities, exact container profile and consumer admission are not
+accepted merely by this document or by a successful fixture run.
+
+## Canonical authority
+
+The source is Agent Runtime's
+[NATIVE-INTEGRATION contract](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/architecture/agent-runtime-architecture-program-plan.md#native-team-coordination-contract-native-integration),
+Git blob `c5f98d7bb9998d1a9a535bc2d83395a382d9afcd`, and its
+[Rust custody continuation](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/architecture/rust-custody-migration-follow-up.md).
+The source treats `custody-keeper` and `custody-init` as working first-party
+repository names. Actual repository IDs, revisions, client packages, binaries,
+images and signed/provenance-bearing artifacts must be recorded after delivery;
+they are not invented in this draft.
+
+The retained Rust experiment is eligible for audit and selective reuse. Its
+technical feasibility evidence does not qualify the native product. The proposed
+[Rust production gates](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/spikes/rust-system-boundaries-production-gates.md)
+provide useful exact-target evidence criteria, not already accepted production
+results. The new fixture covers only negotiation before a native owner opens.
+
+## Single-owner responsibilities
+
+| Component | Owns | Does not own |
+| --- | --- | --- |
+| Keeper, Rust host process | One attempt's Docker/native resource lifecycle, original technical intent, owned resource identities, init connection, autonomous technical deadlines, cleanup-only recovery, broker process custody | Runtime policy, PostgreSQL product state, distributed grants, provider protocol or a host-wide daemon without a concrete need |
+| Init, Rust process under Tini | Child process and descriptor setup, bounded stdin/stdout/stderr transport, partial writes, close-input, signal and wait observations | PID1 replacement, Docker/OCI engine, product admission, provider-semantic acknowledgement |
+| Native protocol/client/release, native owner | Small versioned native contract, generic TypeScript client, compatibility fixtures, native artifact closure and native conformance | Runtime/GM/PostgreSQL imports, provider SDKs or a third shared-types repository |
+| Runtime consumer adapter and Host | Existing technical execution ports, validated dispatch claim, product operation/authority state, PA/RS credential mapping, provider protocol, public Host lifetime and product assertions | A second spawn/lock/signal owner, another Docker wrapper, native journal or copied native transport |
+| LMU Host | Update authority, generation admission/cutoff and supported replacement | Native process custody, kernel containment, another canonical runtime store |
+
+Dependency direction remains Runtime consumer adapter → native client/keeper API
+→ init. The ordinary Runtime dependencies remain `operationStore`, `security`,
+`providerAccess`, `workspace`, `artifacts`, `process`, and `provider`, declared in
+[`ordinary-ports.ts`](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/packages/contexts/agent-execution/src/features/contained-agent-turn/application/ordinary-ports.ts).
+There is no eighth port or generic RPC service bag in this preparation.
+
+## Requirements before production API/codec freeze
+
+The following are required by the canonical owner contract. The fixture's borrowed
+wire format is not a substitute for satisfying them.
+
+| Required boundary | Production behavior to bind | Current slice |
+| --- | --- | --- |
+| Connection and artifacts | Exact client/keeper/init/image tuple; versions, transport authentication, typed errors and disconnect behavior | Existing bounded hello and immutable connection version are connected to one experimental owner; no authenticated production transport or released tuple |
+| Attempt and effect identity | Immutable attempt and purpose keys before every native effect, including preparation; lost acknowledgement reconciles the same attempt; workload starts only after the consumer's validated dispatch claim | Historical operation/fence fixture demonstrates one spawn and query/replay; no production attempt/preparation/claim codec is frozen |
+| Launch configuration | Validated command/args/environment, mounts and descriptor mapping, explicit host versus container paths; PID/FD alone grants no acquisition authority | Only the existing fixed synthetic `tree` child is supported |
+| Time and owner loss | Native acceptance of the selected clock/deadline, independent enforcement, stdin-first stop, reconnect cannot extend lifetime; unavailable Docker retains cleanup debt | Historical explicit termination only; autonomous production deadlines remain to implement |
+| Streams and completion | Ready/start failure, bounded finite I/O, partial-write accounting, EOF and exit; transport completion never means provider-semantic acceptance | Existing bounded framing/capture reused; init stream contract and delivery-unknown cases remain |
+| Query and recovery | Technical query and retained references; client launches/reattaches the single live/recovery owner; cleanup-only recovery cannot become a second launcher | Existing Guardian replay/query is observed; production bootstrap, exclusive recovery and durable Docker journal remain |
+| Release facts and authority | Resource identity mismatch refuses; a mount path is not delete authority; technical cleanup facts do not mint product truth or grants | Known disposable process identities are independently observed; production resource release receipts remain unimplemented |
+
+Native journals may contain necessary technical facts, not credential values,
+provider output, arbitrary argv/environment or product authorization decisions.
+Public/native state must preserve unknown outcomes and cleanup debt rather than
+turning a timeout, disconnected pipe or durable terminal bit into proof of release.
+
+## What this executable fixture chooses
+
+For this development test only, the existing NDJSON framing and hello codec are
+reused without a new parallel protocol. A first malformed, unsupported, oversized
+or absent hello leaves the owner unopened. A failed acknowledgement write or flush
+also leaves it unopened. After a successful hello acknowledgement, exactly one
+Guardian is opened and all requests must use that connection's selected version.
+A second hello does not renegotiate or replace the owner.
+
+The handshake acknowledges protocol selection only. `Guardian::open` can still
+fail after that acknowledgement. Its start/recovery/error behavior remains the
+historical oracle's behavior; this fixture adds no false ready event. Commands
+do not receive additional application authority from negotiation.
+
+The old process owner and atomic state mechanism are retained unchanged. They
+remain trusted synthetic-process evidence, with their documented limitations.
+In particular, fatal framing or disconnect after launch does not establish
+autonomous cleanup; the production keeper must later enforce its own deadline.
+
+The Linux test client uses literal protocol data and the actual binaries. It
+checks OS process birth/image identity while the child is alive, reconciles a
+lost response without a second launch, and observes the original process tree
+gone after explicit termination. No real LLM, provider account or secret is
+needed. This is not the full independently frozen N/N-1 response/streaming matrix.
+
+## Next coherent implementation slice
+
+After this exact fixture is reviewed and its original hosted workflow qualifies
+the claimed scope, prepare the separate `custody-init` component and keep keeper
+as its sole outer physical owner. The smallest useful init slice is an actual
+synthetic child with inherited private control descriptors, bounded stdin/output
+and explicit start, partial-write, close-input, exit and wait observations under
+Tini. Use the accepted Rust/Linux/Docker direction; do not move keeper duties
+back into TypeScript or make init a replacement container engine.
+
+Before that slice's wire is frozen, native and Runtime owners must agree its
+concrete attempt/purpose envelope and phase semantics. Runtime's existing
+`process.reserve(...).start(dispatch_claim, signal)` and release fact boundary
+remain the integration seam. An opaque technical attempt ID is not authorization;
+the Runtime adapter owns validation of the application claim before workload
+dispatch. Pre-claim credential/broker preparation stays within the existing
+bounded PA/RS preparation contract.
+
+The init acceptance must execute real processes and establish at least:
+
+1. Rejected handshake/configuration or unavailable descriptors start no child.
+2. The one valid launch returns readiness from actual established process/pipe
+   custody; a repeated attempt cannot create a second child.
+3. Partial stdin write and peer loss retain the exact accepted-byte/unknown
+   outcome; reconnect does not replay an ambiguous input as fresh work.
+4. Output and input limits hold under a stalled reader or writer, and close-input
+   remains distinct from child exit and physical release.
+5. EOF-first stop, process signals and original-handle wait terminate and reap the
+   owned synthetic tree; init runs beneath Tini in the declared container image.
+6. Parent/controller loss does not extend the original accepted deadline, and
+   failed cleanup stays observable to the keeper.
+
+Keeper then owns Docker intent-before-effect, original returned container/resource
+identity, unknown-create reconciliation, init transport, bounded deadlines,
+cleanup-only crash recovery and owned broker lifecycle as one coherent custody
+path. The image digest, Docker profile, native artifacts and journal compatibility
+must be actual delivery inputs. They are presently unbound, not silently selected.
+
+## Consumer work that remains separate
+
+The current ordinary Runtime profile is explicitly
+`ordinary-codex-macos-arm64-0.153.4-v1`. A Linux native implementation requires its
+own closed accepted execution profile, technical receipts, limits, credential
+and PA/RS mapping, and public Host acceptance. Swapping a process implementation
+does not extend that Darwin profile.
+
+The existing Darwin real-process tests can continue their exact qualified scope
+in parallel. They do not qualify Docker, hostile Linux, H2 continuing-turn
+semantics or LMU's hostile-code profile. H2's request-correlated tool offer and
+app-controlled model loop belong to its Host. LMU profile I consumes real native
+containment and current receiver authority; it cannot use the trusted fixture
+as a sandbox. C0–C3 capacity and release accounting must use the actual native
+unit and observed release facts, not introduce a second global allocator or
+reuse a process exit as proof that an external effect settled.
+
+This first fixture is an engineering prerequisite. Native production execution,
+the exact artifact/client tuple and final Runtime/LMU adoption remain unfinished.
+
+The intended owned repository also owes the organization
+[new repository bootstrap](https://github.com/agent-teams-ai/.github/blob/main/docs/repository-admission.md#new-repository-bootstrap),
+including full FMS v1.1 adoption and actual native Foundation coverage. Its current
+Rust stack remains `unsupported_stack_pending` under the existing configuration
+checker until the Foundation/Central owners deliver a reviewed native adapter.
+Native fixture PASS, an absent JavaScript manifest, a plan or a private repository
+does not satisfy or exempt that route. Do not fabricate a pnpm/Bun package to
+obtain a green bootstrap. Implementation and fixture evidence can advance while
+this precise owner prerequisite remains pending.
