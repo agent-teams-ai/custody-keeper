@@ -37,12 +37,20 @@ fn request(version: u16, id: &str, command: Value) -> Value {
 }
 
 fn spawn(id: &str, operation: &str, drop_response: bool) -> Value {
-    request(2, id, json!({"kind":"spawn", "operation_id":operation,
-        "opaque_fence":FENCE, "fixture_mode":"tree", "drop_response":drop_response}))
+    request(
+        2,
+        id,
+        json!({"kind":"spawn", "operation_id":operation,
+        "opaque_fence":FENCE, "fixture_mode":"tree", "drop_response":drop_response}),
+    )
 }
 
 fn query(version: u16, id: &str, operation: &str) -> Value {
-    request(version, id, json!({"kind":"query", "operation_id":operation}))
+    request(
+        version,
+        id,
+        json!({"kind":"query", "operation_id":operation}),
+    )
 }
 
 struct Session {
@@ -84,8 +92,9 @@ impl Session {
                     .read_until(b'\n', &mut bytes);
                 match result {
                     Ok(0) => return,
-                    Ok(_) if bytes.len() as u64 <= RESPONSE_LIMIT
-                        && bytes.last() == Some(&b'\n') => {}
+                    Ok(_)
+                        if bytes.len() as u64 <= RESPONSE_LIMIT && bytes.last() == Some(&b'\n') => {
+                    }
                     Ok(_) => {
                         let _ = send.send(Err("response exceeds the test frame bound".to_owned()));
                         return;
@@ -125,16 +134,26 @@ impl Session {
         // this owned pipe nonblocking bounds even the oversized negative case.
         let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
         assert!(flags >= 0, "fixture input flags are readable");
-        assert_eq!(unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) }, 0);
+        assert_eq!(
+            unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
+            0
+        );
         let deadline = Instant::now() + TIMEOUT;
         let mut accepted = 0;
         while accepted < bytes.len() {
-            assert!(Instant::now() < deadline, "fixture input write exceeded its bound");
+            assert!(
+                Instant::now() < deadline,
+                "fixture input write exceeded its bound"
+            );
             match stdin.write(&bytes[accepted..]) {
                 Ok(0) => panic!("fixture input closed during a write"),
                 Ok(written) => accepted += written,
-                Err(error) if matches!(error.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => {
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) =>
+                {
                     thread::sleep(Duration::from_millis(5));
                 }
                 Err(error) => panic!("fixture input failed after {accepted} bytes: {error}"),
@@ -145,12 +164,17 @@ impl Session {
 
     fn retain_unresolved_root(&mut self) {
         if let Some(directory) = self.directory.take() {
-            eprintln!("failed-test cleanup debt retained at {}", directory.keep().display());
+            eprintln!(
+                "failed-test cleanup debt retained at {}",
+                directory.keep().display()
+            );
         }
     }
 
     fn receive(&self) -> Value {
-        let value = self.frames.recv_timeout(TIMEOUT)
+        let value = self
+            .frames
+            .recv_timeout(TIMEOUT)
             .expect("bounded response arrives")
             .expect("bounded response parses");
         eprintln!("native fixture response: {value}");
@@ -159,14 +183,21 @@ impl Session {
 
     fn negotiate(&mut self, versions: &[u16], selected: u16) {
         self.send(&hello(versions));
-        assert_eq!(self.receive(), json!({"kind":"protocol_hello_ack",
+        assert_eq!(
+            self.receive(),
+            json!({"kind":"protocol_hello_ack",
             "handshake_version":2, "selected_protocol_version":selected,
-            "server_supported_protocol_versions":[2,1]}));
+            "server_supported_protocol_versions":[2,1]})
+        );
     }
 
     fn terminate(&mut self, operation: &str) {
-        self.send(&request(2, "terminate-1", json!({"kind":"terminate",
-            "operation_id":operation, "opaque_fence":FENCE})));
+        self.send(&request(
+            2,
+            "terminate-1",
+            json!({"kind":"terminate",
+            "operation_id":operation, "opaque_fence":FENCE}),
+        ));
         let response = self.receive();
         assert_eq!(response["request_id"], "terminate-1");
         assert_eq!(response["result"]["status"], "terminated");
@@ -175,19 +206,32 @@ impl Session {
     fn finish(&mut self) {
         self.stdin.take();
         let deadline = Instant::now() + TIMEOUT;
-        let child = self.child.as_mut().expect("original fixture process handle");
+        let child = self
+            .child
+            .as_mut()
+            .expect("original fixture process handle");
         let status = loop {
             if let Some(status) = child.try_wait().expect("original fixture wait") {
                 break status;
             }
-            assert!(Instant::now() < deadline, "fixture did not exit within the bound");
+            assert!(
+                Instant::now() < deadline,
+                "fixture did not exit within the bound"
+            );
             thread::sleep(Duration::from_millis(10));
         };
         child.wait().expect("original fixture join");
         self.child.take();
-        self.reader.take().expect("original reader").join().expect("reader join");
+        self.reader
+            .take()
+            .expect("original reader")
+            .join()
+            .expect("reader join");
         assert!(status.success(), "fixture exit: {status}");
-        assert!(self.frames.try_iter().next().is_none(), "unexpected trailing response");
+        assert!(
+            self.frames.try_iter().next().is_none(),
+            "unexpected trailing response"
+        );
     }
 }
 
@@ -240,13 +284,17 @@ impl Drop for Session {
                         },
                     });
                     eprintln!("failed-test owner cleanup {operation}: {outcome:?}");
-                    if !matches!(outcome, DispatchOutcome::Respond(
-                        GuardianResult::Terminated { .. }
-                            | GuardianResult::ReconcileGone { .. }
-                            | GuardianResult::Rejected {
-                                code: GuardianErrorCode::OperationNotFound, ..
-                            }
-                    )) {
+                    if !matches!(
+                        outcome,
+                        DispatchOutcome::Respond(
+                            GuardianResult::Terminated { .. }
+                                | GuardianResult::ReconcileGone { .. }
+                                | GuardianResult::Rejected {
+                                    code: GuardianErrorCode::OperationNotFound,
+                                    ..
+                                }
+                        )
+                    ) {
                         eprintln!("failed-test cleanup remains unresolved for {operation}");
                         self.retain_unresolved_root();
                     }
@@ -274,37 +322,54 @@ fn observed_identity(pid: u32) -> Option<ObservedIdentity> {
     };
     let end_name = stat.rfind(')').expect("Linux process name terminator");
     let fields: Vec<_> = stat[end_name + 1..].split_whitespace().collect();
-    let start_ticks = fields.get(19).expect("Linux process start field")
-        .parse().expect("numeric process start");
+    let start_ticks = fields
+        .get(19)
+        .expect("Linux process start field")
+        .parse()
+        .expect("numeric process start");
     Some(ObservedIdentity { pid, start_ticks })
 }
 
 fn observe_live_tree(session: &Session, observation: &Value) -> Vec<ObservedIdentity> {
-    let pid = u32::try_from(observation["pid"].as_u64().expect("original PID"))
-        .expect("PID range");
+    let pid = u32::try_from(observation["pid"].as_u64().expect("original PID")).expect("PID range");
     let parent = observed_identity(pid).expect("fixture is actually running");
-    assert_eq!(fs::read_link(format!("/proc/{pid}/exe")).expect("fixture image"),
-        fs::canonicalize(fixture_child()).expect("original fixture image"));
+    assert_eq!(
+        fs::read_link(format!("/proc/{pid}/exe")).expect("fixture image"),
+        fs::canonicalize(fixture_child()).expect("original fixture image")
+    );
     let operation_root = session.root.join("operations").join(OPERATION);
     let identity: Value = serde_json::from_slice(
-        &fs::read(operation_root.join("identity.json")).expect("fixture identity proof")
-    ).expect("identity JSON");
+        &fs::read(operation_root.join("identity.json")).expect("fixture identity proof"),
+    )
+    .expect("identity JSON");
     assert_eq!(identity["pid"], pid);
     assert_eq!(identity["birth_identity"]["kind"], "linux_proc_start_time");
-    assert_eq!(identity["birth_identity"]["start_time_ticks"], parent.start_ticks);
-    assert_eq!(identity["birth_identity"]["boot_id"],
-        fs::read_to_string("/proc/sys/kernel/random/boot_id").expect("boot identity").trim());
+    assert_eq!(
+        identity["birth_identity"]["start_time_ticks"],
+        parent.start_ticks
+    );
+    assert_eq!(
+        identity["birth_identity"]["boot_id"],
+        fs::read_to_string("/proc/sys/kernel/random/boot_id")
+            .expect("boot identity")
+            .trim()
+    );
     let descendant_path = operation_root.join("descendant.pid");
     let deadline = Instant::now() + TIMEOUT;
     while !descendant_path.exists() {
         assert!(Instant::now() < deadline, "owned descendant did not appear");
         thread::sleep(Duration::from_millis(10));
     }
-    let descendant_pid = fs::read_to_string(descendant_path).expect("descendant PID")
-        .trim().parse().expect("numeric descendant PID");
+    let descendant_pid = fs::read_to_string(descendant_path)
+        .expect("descendant PID")
+        .trim()
+        .parse()
+        .expect("numeric descendant PID");
     let descendant = observed_identity(descendant_pid).expect("real descendant exists");
-    assert_eq!(fs::read_link(format!("/proc/{descendant_pid}/exe")).expect("descendant image"),
-        fs::canonicalize(fixture_child()).expect("original fixture image"));
+    assert_eq!(
+        fs::read_link(format!("/proc/{descendant_pid}/exe")).expect("descendant image"),
+        fs::canonicalize(fixture_child()).expect("original fixture image")
+    );
     eprintln!("independent Linux identities: parent={parent:?}, descendant={descendant:?}");
     vec![parent, descendant]
 }
@@ -312,11 +377,17 @@ fn observe_live_tree(session: &Session, observation: &Value) -> Vec<ObservedIden
 fn assert_settled(identities: &[ObservedIdentity]) {
     let deadline = Instant::now() + TIMEOUT;
     loop {
-        if identities.iter().all(|identity| observed_identity(identity.pid).as_ref() != Some(identity)) {
+        if identities
+            .iter()
+            .all(|identity| observed_identity(identity.pid).as_ref() != Some(identity))
+        {
             eprintln!("independent cleanup: original parent and descendant identities absent");
             return;
         }
-        assert!(Instant::now() < deadline, "original fixture tree remains after termination");
+        assert!(
+            Instant::now() < deadline,
+            "original fixture tree remains after termination"
+        );
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -329,18 +400,27 @@ fn a_spawn_before_hello_cannot_open_state_or_launch_a_process() {
     assert_eq!(rejection["kind"], "protocol_hello_rejected");
     assert_eq!(rejection["code"], "malformed_frame");
     session.finish();
-    assert!(!session.root.exists(), "pre-hello request touched custody state");
+    assert!(
+        !session.root.exists(),
+        "pre-hello request touched custody state"
+    );
 }
 
 #[test]
 fn unsupported_or_malformed_hello_never_opens_state() {
-    for first in [hello(&[99]), json!({"kind":"protocol_hello", "handshake_version":2,
-        "supported_protocol_versions":[2], "unexpected":true})] {
+    for first in [
+        hello(&[99]),
+        json!({"kind":"protocol_hello", "handshake_version":2,
+        "supported_protocol_versions":[2], "unexpected":true}),
+    ] {
         let mut session = Session::start();
         session.send(&first);
         assert_eq!(session.receive()["kind"], "protocol_hello_rejected");
         session.finish();
-        assert!(!session.root.exists(), "rejected hello touched custody state");
+        assert!(
+            !session.root.exists(),
+            "rejected hello touched custody state"
+        );
     }
 }
 
@@ -376,7 +456,13 @@ fn negotiated_version_cannot_be_changed_by_a_later_request() {
     session.send(&query(1, "query-denied", FORBIDDEN_OPERATION));
     assert_eq!(session.receive()["result"]["status"], "not_found");
     session.finish();
-    assert!(!session.root.join("operations").join(FORBIDDEN_OPERATION).exists());
+    assert!(
+        !session
+            .root
+            .join("operations")
+            .join(FORBIDDEN_OPERATION)
+            .exists()
+    );
 }
 
 #[test]

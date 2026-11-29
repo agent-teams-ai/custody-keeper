@@ -180,8 +180,14 @@ mod tests {
                 &root,
                 Path::new("unused-before-acknowledgement"),
             );
-            assert!(result.is_err(), "a failed write cannot acknowledge negotiation");
-            assert!(!root.exists(), "failed acknowledgement opened custody state");
+            assert!(
+                result.is_err(),
+                "a failed write cannot acknowledge negotiation"
+            );
+            assert!(
+                !root.exists(),
+                "failed acknowledgement opened custody state"
+            );
         }
     }
 }
