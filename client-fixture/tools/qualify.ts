@@ -42,9 +42,11 @@ function run(label: string, executable: string, args: readonly string[], cwd: st
   } : {};
   const result = spawnSync(executable, args, { cwd, encoding: 'utf8', env: { ...process.env, ...location, ...extra }, timeout, maxBuffer: 8 * 1024 * 1024 });
   const filename = `${String(++commandIndex).padStart(2, '0')}-${label}.log`;
-  writeFileSync(join(evidence, filename), `${result.stdout ?? ''}${result.stderr ?? ''}`, { flag: 'wx' });
-  assert.equal(result.error, undefined, `${label}: ${result.error?.message}`);
-  assert.equal(result.status, 0, `${label}: see ${filename}\n${result.stderr ?? ''}`);
+  const captured = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  writeFileSync(join(evidence, filename), captured, { flag: 'wx' });
+  const failureExcerpt = Buffer.from(captured).subarray(-64 * 1024).toString('utf8');
+  assert.equal(result.error, undefined, `${label}: ${result.error?.message}\n${failureExcerpt}`);
+  assert.equal(result.status, 0, `${label}: see ${filename} (last 64 KiB below)\n${failureExcerpt}`);
   return result.stdout;
 }
 function parsed(text: string): Record<string, unknown> {
