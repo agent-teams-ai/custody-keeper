@@ -1,6 +1,7 @@
 //! One original child/group, with no reconnect, retry or external resource discovery.
 use crate::protocol::{GRACE_MS, INPUT_LIMIT, Launch, OUTPUT_LIMIT, Observation, WriteObservation};
 use crate::unix;
+use custody_init_fixture::clock::{self, Deadline};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -20,6 +21,7 @@ pub struct Owner {
     output: Option<File>,
     error: Option<File>,
     accepted: Option<Instant>,
+    deadline: Option<Deadline>,
     stopping: Option<Instant>,
     inputs: Vec<Input>,
     term_sent: bool,
@@ -39,6 +41,7 @@ impl Owner {
             output: None,
             error: None,
             accepted: None,
+            deadline: None,
             stopping: None,
             inputs: Vec::new(),
             term_sent: false,
@@ -54,6 +57,7 @@ impl Owner {
                 attempt: None,
                 purpose: None,
                 lifetime_ms: None,
+                absolute_deadline: None,
                 elapsed_ms: 0,
                 stdin_closed: false,
                 root_reaped: false,
@@ -82,8 +86,31 @@ impl Owner {
         purpose: &str,
         launch: Launch,
     ) -> Result<(), &'static str> {
+        self.start_once(attempt, purpose, launch, None)
+    }
+
+    pub fn start_before(
+        &mut self,
+        attempt: &str,
+        purpose: &str,
+        launch: Launch,
+        deadline: Deadline,
+    ) -> Result<(), &'static str> {
+        self.start_once(attempt, purpose, launch, Some(deadline))
+    }
+
+    fn start_once(
+        &mut self,
+        attempt: &str,
+        purpose: &str,
+        launch: Launch,
+        deadline: Option<Deadline>,
+    ) -> Result<(), &'static str> {
         if let Some(previous) = &self.launch {
-            return if self.matches(attempt, purpose) && *previous == launch {
+            return if self.matches(attempt, purpose)
+                && *previous == launch
+                && self.deadline == deadline
+            {
                 self.start_result
             } else {
                 Err("attempt_conflict")
@@ -96,6 +123,8 @@ impl Owner {
         self.observation.lifetime_ms = Some(launch.lifetime_ms);
         self.observation.attempt = Some(attempt.to_owned());
         self.observation.purpose = Some(purpose.to_owned());
+        self.observation.absolute_deadline = deadline.clone();
+        self.deadline = deadline;
         self.launch = Some(launch.clone());
         self.start_result = self.prepare_and_spawn(&launch);
         self.observation.start_outcome = match self.start_result {
@@ -116,6 +145,17 @@ impl Owner {
             unix::prepared_pipe(true).map_err(|_| "pipe_configuration_failed")?;
         let (error, child_error, _) =
             unix::prepared_pipe(true).map_err(|_| "pipe_configuration_failed")?;
+        // Docker attach may delay delivery. The original absolute deadline is
+        // checked here, after pipe preparation and immediately before spawn.
+        if let Some(deadline) = &self.deadline {
+            let boot = clock::boot_id().map_err(|_| "clock_identity_unavailable")?;
+            let remaining = deadline
+                .remaining(&boot)
+                .map_err(|_| "original_deadline_refused")?;
+            if remaining == 0 || remaining > 5000 {
+                return Err("original_deadline_refused");
+            }
+        }
         let child = Command::new(executable)
             .args(["--fixture-child", launch.mode.argument()])
             .env_clear()
@@ -324,9 +364,16 @@ impl Owner {
         let Some(pid) = self.observation.child_pid else {
             return Ok(self.stopping.is_some());
         };
-        if let (Some(accepted), Some(launch)) = (self.accepted, self.launch.as_ref())
-            && accepted.elapsed().as_millis() >= u128::from(launch.lifetime_ms)
-        {
+        let expired = match &self.deadline {
+            Some(deadline) => clock::now_ms()? >= deadline.expires_ms,
+            None => self
+                .accepted
+                .zip(self.launch.as_ref())
+                .is_some_and(|(accepted, launch)| {
+                    accepted.elapsed().as_millis() >= u128::from(launch.lifetime_ms)
+                }),
+        };
+        if expired {
             self.stop("deadline");
         }
         if self.stopping.is_none() && unix::exited_without_reaping(pid)? {

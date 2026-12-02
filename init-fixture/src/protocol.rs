@@ -47,8 +47,16 @@ impl Launch {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
-    Start { launch: Launch },
-    Write { bytes_hex: String },
+    Start {
+        launch: Launch,
+    },
+    StartBefore {
+        launch: Launch,
+        deadline: crate::clock::Deadline,
+    },
+    Write {
+        bytes_hex: String,
+    },
     CloseInput,
     Stop,
     Query,
@@ -116,6 +124,7 @@ pub struct Observation {
     pub attempt: Option<String>,
     pub purpose: Option<String>,
     pub lifetime_ms: Option<u64>,
+    pub absolute_deadline: Option<crate::clock::Deadline>,
     pub elapsed_ms: u64,
     pub stdin_closed: bool,
     pub root_reaped: bool,

@@ -1,16 +1,14 @@
 //! Disposable native-owner acceptance subject, not a production init API.
 #![cfg(target_os = "linux")]
 mod owner;
-mod protocol;
 mod synthetic;
-mod unix;
 
+use custody_init_fixture::{control::Control, protocol, unix};
 use owner::Owner;
 use protocol::{Command, FRAME_LIMIT, QUEUE_LIMIT, Request};
 use serde_json::json;
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 struct Frame {
@@ -85,7 +83,13 @@ enum Phase {
     Rejected,
 }
 
-fn request(frame: &[u8], version: u16, owner: &mut Owner, output: &mut Output) -> io::Result<()> {
+fn request(
+    frame: &[u8],
+    version: u16,
+    owner: &mut Owner,
+    output: &mut Output,
+    docker_stdio: bool,
+) -> io::Result<()> {
     let request = match serde_json::from_slice::<Request>(frame) {
         Ok(request) => request,
         Err(_) => return output.json(&json!({"kind":"refused","reason":"invalid_request"})),
@@ -98,7 +102,17 @@ fn request(frame: &[u8], version: u16, owner: &mut Owner, output: &mut Output) -
     {
         Err("invalid_identity")
     } else if let Command::Start { launch } = request.body {
-        owner.start(&request.attempt, &request.purpose, launch)
+        if docker_stdio {
+            Err("absolute_deadline_required")
+        } else {
+            owner.start(&request.attempt, &request.purpose, launch)
+        }
+    } else if let Command::StartBefore { launch, deadline } = request.body {
+        if docker_stdio {
+            owner.start_before(&request.attempt, &request.purpose, launch, deadline)
+        } else {
+            Err("docker_test_carrier_required")
+        }
     } else if !owner.matches(&request.attempt, &request.purpose) {
         Err("attempt_mismatch")
     } else {
@@ -116,7 +130,9 @@ fn request(frame: &[u8], version: u16, owner: &mut Owner, output: &mut Output) -
                 Ok(())
             }
             Command::Query => Ok(()),
-            Command::Start { .. } => unreachable!("start handled before owner match"),
+            Command::Start { .. } | Command::StartBefore { .. } => {
+                unreachable!("start handled before owner match")
+            }
         }
     };
     // This is a custody/write observation. It never acknowledges provider effect
@@ -137,7 +153,8 @@ fn record_error(owner: &mut Owner, error: &io::Error) {
     owner.stop("native_error");
 }
 
-fn serve(mut control: UnixStream, owner: &mut Owner) -> io::Result<()> {
+fn serve(mut control: Control, owner: &mut Owner) -> io::Result<()> {
+    let docker_stdio = matches!(control, Control::DockerStdio { .. });
     let mut phase = Phase::Hello;
     let mut input = Vec::new();
     let mut output = Output::default();
@@ -228,7 +245,9 @@ fn serve(mut control: UnixStream, owner: &mut Owner) -> io::Result<()> {
                         }
                     }
                     Phase::Ready(version) => {
-                        if let Err(error) = request(&frame, version, owner, &mut output) {
+                        if let Err(error) =
+                            request(&frame, version, owner, &mut output, docker_stdio)
+                        {
                             record_error(owner, &error);
                         }
                     }
@@ -263,7 +282,7 @@ fn serve(mut control: UnixStream, owner: &mut Owner) -> io::Result<()> {
             Ok(false) => {}
             Err(error) => record_error(owner, &error),
         }
-        if let Err(error) = unix::pause(&control) {
+        if let Err(error) = control.pause() {
             record_error(owner, &error);
         }
     }
@@ -281,7 +300,8 @@ fn main() {
     }
     let mut owner = Owner::new();
     let result = (|| -> io::Result<()> {
-        if args != ["--control-fd", "3"] {
+        let docker_stdio = args == ["--docker-stdio-test"];
+        if args != ["--control-fd", "3"] && !docker_stdio {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "expected inherited control fd 3",
@@ -295,14 +315,25 @@ fn main() {
                 "fixture must run under Tini",
             ));
         }
-        let control = unix::take_control(3)?;
+        let control = if docker_stdio {
+            Control::docker_stdio()?
+        } else {
+            Control::inherited(3)?
+        };
         // One bounded TEST observation of this process, before any launch. It
         // grants no child readiness or control authority to stdout's reader.
-        println!(
-            "{}",
+        let observation = if docker_stdio {
+            json!({"kind":"native_init_process","init_pid":std::process::id(),"clock":"CLOCK_MONOTONIC",
+                "boot_id":custody_init_fixture::clock::boot_id()?,"time_namespace":custody_init_fixture::clock::time_namespace()?})
+        } else {
             json!({"kind":"native_init_process","init_pid":std::process::id()})
-        );
-        io::stdout().flush()?;
+        };
+        if docker_stdio {
+            eprintln!("{observation}");
+        } else {
+            println!("{observation}");
+            io::stdout().flush()?;
+        }
         serve(control, &mut owner)
     })();
     if let Err(error) = &result {

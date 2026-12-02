@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Only an owned, disposable qualification container; no keeper implementation.
+# Owned disposable init container and the host keeper TEST carrier profile.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 native_init_root="$(mktemp -d "${RUNNER_TEMP:-/tmp}/custody-init-test.XXXXXXXX")"
 native_init_evidence="$PWD/evidence/init"
 native_init_container=''
 mkdir -p "$native_init_evidence" "$native_init_root/context" "$native_init_root/tini-config"
+mkdir -p "$native_init_evidence/keeper"
 cleanup() {
   native_init_cleanup_status=$?
   trap - EXIT
@@ -42,7 +43,7 @@ cp "$native_init_root/tini-source/LICENSE" "$native_init_root/context/TINI-LICEN
 export CARGO_TARGET_DIR="$native_init_root/target"
 cargo +1.97.1 build --locked --manifest-path init-fixture/Cargo.toml
 cargo +1.97.1 test --locked --manifest-path init-fixture/Cargo.toml --no-run --message-format=json > "$native_init_root/build.jsonl"
-python3 - "$native_init_root/build.jsonl" "$native_init_root/context" <<'PY'
+python3 - "$native_init_root/build.jsonl" "$native_init_root/context" "$native_init_root" <<'PY'
 import json, pathlib, shutil, sys
 messages = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines()]
 executables = [m["executable"] for m in messages if m.get("reason") == "compiler-artifact"
@@ -50,10 +51,17 @@ executables = [m["executable"] for m in messages if m.get("reason") == "compiler
 if len(executables) != 1:
     raise SystemExit("expected exactly the native integration-test binary")
 shutil.copy2(executables[0], pathlib.Path(sys.argv[2]) / "native-init-tests")
+keeper = [m["executable"] for m in messages if m.get("reason") == "compiler-artifact"
+          and m["target"]["name"] == "native_keeper" and m.get("executable")]
+if len(keeper) != 1:
+    raise SystemExit("expected exactly the real host keeper integration-test binary")
+shutil.copy2(keeper[0], pathlib.Path(sys.argv[3]) / "native-keeper-tests")
 PY
 cp "$CARGO_TARGET_DIR/debug/custody-init-fixture" "$native_init_root/context/"
 cp init-fixture/Dockerfile "$native_init_root/context/"
 (cd "$native_init_root/context" && sha256sum tini custody-init-fixture native-init-tests Dockerfile) > "$native_init_evidence/binaries-sha256.txt"
+(cd "$CARGO_TARGET_DIR/debug" && sha256sum custody-keeper-fixture custody-controller-fixture) > "$native_init_evidence/keeper/binaries-sha256.txt"
+(cd "$native_init_root" && sha256sum native-keeper-tests) >> "$native_init_evidence/keeper/binaries-sha256.txt"
 
 # Resolve the selected development base once, then build by immutable digest.
 docker pull ubuntu:24.04
@@ -81,5 +89,22 @@ import pathlib, sys
 expected = 'test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
 if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
     raise SystemExit('the selected six-case native profile did not complete without skips')
+PY
+
+# The test binary runs on the host. Only Tini/init and its closed synthetic
+# child run in each independently identified disposable container.
+export NATIVE_KEEPER_DOCKER="$(command -v docker)"
+export NATIVE_KEEPER_ENDPOINT="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
+case "$NATIVE_KEEPER_ENDPOINT" in unix:///*) ;;
+  *) printf 'Expected explicit local Docker TEST endpoint\n' >&2; exit 1 ;;
+esac
+export NATIVE_KEEPER_IMAGE="$native_init_image"
+export NATIVE_KEEPER_EVIDENCE="$native_init_evidence/keeper"
+timeout --signal=KILL 120s "$native_init_root/native-keeper-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/keeper/native-tests.log"
+python3 - "$native_init_evidence/keeper/native-tests.log" <<'PY'
+import pathlib, sys
+expected = 'test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
+    raise SystemExit('the three-case real host keeper profile did not complete without skips')
 PY
 test -z "$(git status --porcelain=v1 --untracked-files=no)"

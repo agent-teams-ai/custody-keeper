@@ -97,6 +97,69 @@ TEST rescue **after** original init/Tini exit; the debt report remains unchanged
 Failure cleanup follows that same original-owner-first order and cannot turn a
 failed assertion into PASS.
 
+## Additive host keeper carrier TEST — candidate
+
+The same runner now builds a separate host `custody-keeper-fixture` and external
+controller relay. The original six tests still run inside their own container.
+Three additional host tests use separate containers with Tini PID1 → init;
+independent PID, birth, parent and namespace observations establish that the
+keeper/controller remain on the host. These cases require their own exact-source
+original hosted qualification. The retained 43-test result does not qualify them.
+
+The provisional carrier is Docker CLI `start --attach --interactive <full-id>`.
+The reviewed [Docker CLI v28.0.4 implementation](https://github.com/docker/cli/blob/v28.0.4/cli/command/container/start.go)
+attaches before starting; actual CLI/server versions remain in each hosted
+receipt. Every operation supplies an explicit local Unix endpoint and empty owned
+Docker config. Binding checks the engine ID, socket inode/device, actual peer
+PID/birth/UID/boot, full container ID, immutable image ID and inspected closed
+create profile. `OpenStdin`, `AttachStdin` and `StdinOnce` must be true and TTY
+false. A name or label is not cleanup authority. The container receives neither
+a Docker socket nor a keeper/controller executable.
+
+The observed endpoint/peer binding is not a dockerd restart-generation proof.
+With socket activation the peer can belong to systemd while Engine.ID persists
+across restarts. Receipts therefore retain `daemon_generation_qualified: false`.
+The next journal/recovery slice must qualify actual daemon generation before
+using it for recovery/absence; unprovable identity retains debt.
+
+The separate `--docker-stdio-test` mode uses non-TTY pipes, with no AF_UNIX
+peer-authentication claim. Inherited fd3 checks remain unchanged. Shared Rust
+building blocks belong to this unpublished TEST crate, not a released client API.
+The fd3 observation gains `absolute_deadline: null`; its relative Start remains.
+
+After bounded init-only preparation and complete hello ACK, the closed TEST
+dispatch supplies one absolute `CLOCK_MONOTONIC` expiry, boot ID and Linux time
+namespace. Keeper and init check the same clock domain. Only stdio accepts
+`start_before`; fd3 refuses it, and stdio refuses relative Start. Init checks the
+original expiry immediately before spawn and in every owner tick. Repeated
+dispatch keeps that expiry and queues no second Start. Delayed Docker stdin
+cannot acquire a fresh duration. No suspend-time, remote-clock or hard real-time
+guarantee is claimed.
+
+The host loop checks expiry before bounded I/O. Its frontend queue is 16 KiB;
+backend queue/frame buffers are 64 KiB; CLI parent pipes are prepared at 4096
+bytes; at most 64 frontend commands are accepted. Backend draining continues
+independently of frontend delivery. `backend_transport_written_bytes` counts
+host-pipe acceptance of serialized frames; init's `pipe_written_bytes` counts
+the distinct child pipe. Neither counts provider effect. Both incomplete-delivery
+flags accumulate. Backend stdin closes first. The keeper never uses TERM on
+`docker start`, which would forward a signal. If the original attach cannot
+finish within its cleanup bound, its original Child is killed/joined; container
+removal and missing init settlement are retained as separate facts.
+
+| Host case | Actual discriminator |
+| --- | --- |
+| `b01` | Independent Tini PID1 → init → child, private-descriptor startup and literal echo. Wrong container/image/daemon, boot or time namespace refuses; repeat retains one child. Incompatible hello and a discarded actual ACK byte launch nothing. The stopped/resumed original attach delivers an expired Start to init, which must report `original_deadline_refused`, not merely disappear after removal. |
+| `b02` | A separate external controller is killed after real 4096/16384 child-pipe acceptance. The live keeper closes stdin before expiry; init reports peer loss, preserved partial bytes/unknown effect and original settlement. |
+| `b03` | An alive controller stops reading while the original Docker attach is stopped. Docker independently observes deadline exit; resuming that CLI yields the original init receipt. Prolonged stall retains init-receipt debt despite exact removal and CLI join. A diagnostic-file create collision still performs cleanup and reports failure. |
+
+These are eight disposable-container scenarios in three host test functions,
+not completion of the eight lifecycle cases in NATIVE-CONTRACT. Preparation files
+are diagnostic snapshots, not a process-crash journal. Exclusive cleanup-only
+recovery, create/Start reply loss, keeper death windows, Docker access loss and
+unrelated-resource isolation remain the next slice after this carrier's original
+hosted qualification. A separately retained TEST rescue never counts as release.
+
 ## Execute and interpret evidence
 
 From the repository root, with the retained Rust 1.97.1 toolchain:
@@ -117,6 +180,14 @@ no-new-privileges, 128 MiB memory, 64 pids, one CPU, 32 MiB noexec tmpfs. Only t
 job-owned container is removed. This is a disposable TEST profile; the production
 keeper/init/client/image tuple remains unselected.
 
+Host cases use that same image/profile with interactive stdin and the explicit
+init entrypoint. Their binaries, original identities, independent observations
+and negative reports are retained under `evidence/init/keeper/` in the existing
+init artifact. The runner requires both the six-case and three-case summaries
+with zero skips. No extra unfiltered job or selector is introduced: the current
+trusted-base selector already treats `init-fixture/**` and this runner as affected
+inputs. Workflow execution and remotely required enforcement remain separate.
+
 The additive workflow retains the original Guardian job. For PRs, only the exact
 base revision's selector may skip init; first adoption without that selector runs
 the full lane. Selection records the actual checkout SHA/tree and event. A PR
@@ -129,7 +200,7 @@ run it. The always-evaluated final gate rejects failed/cancelled/missing work an
 unexpected skips. This workflow gate does not establish required-check enforcement.
 
 Local process-only runs with `NATIVE_INIT_TINI=/absolute/path/to/the/pinned/tini`
-can exercise `cargo ... test -- --test-threads=1 --nocapture`; they cannot claim
+can exercise `cargo ... test --test native_init -- --test-threads=1 --nocapture`; they cannot claim
 the Docker profile. Hosted acceptance belongs to the original run and attempt
 for the exact published source and retained image/runner identities. Repository
 bootstrap, native Foundation adapter, production admission and Runtime/LMU

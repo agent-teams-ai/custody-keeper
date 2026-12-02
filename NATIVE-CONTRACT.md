@@ -51,7 +51,7 @@ wire format is not a substitute for satisfying them.
 | Connection and artifacts | Exact client/keeper/init/image tuple; versions, transport authentication, typed errors and disconnect behavior | Existing bounded hello and immutable connection version are connected to one experimental owner; no authenticated production transport or released tuple |
 | Attempt and effect identity | Immutable attempt and purpose keys before every native effect, including preparation; lost acknowledgement reconciles the same attempt; workload starts only after the consumer's validated dispatch claim | Historical operation/fence fixture demonstrates one spawn and query/replay; no production attempt/preparation/claim codec is frozen |
 | Launch configuration | Validated command/args/environment, mounts and descriptor mapping, explicit host versus container paths; PID/FD alone grants no acquisition authority | Guardian retains its fixed tree; init TEST has five closed synthetic modes, validated private descriptors and pipes established before spawn; general launch/mount codec remains unselected |
-| Time and owner loss | Native acceptance of the selected clock/deadline, independent enforcement, stdin-first stop, reconnect cannot extend lifetime; unavailable Docker retains cleanup debt | Init TEST retains one monotonic lifetime and observable cleanup debt; keeper/Docker autonomous deadlines and reconnect/recovery remain to implement |
+| Time and owner loss | Native acceptance of the selected clock/deadline, independent enforcement, stdin-first stop, reconnect cannot extend lifetime; unavailable Docker retains cleanup debt | Init TEST retains one monotonic lifetime and observable cleanup debt; the host carrier/absolute-deadline candidate now has source and real-Docker cases awaiting its original qualification; journal/reconnect/recovery remain |
 | Streams and completion | Ready/start failure, bounded finite I/O, partial-write accounting, EOF and exit; transport completion never means provider-semantic acceptance | Init TEST distinguishes original custody, exact kernel-pipe writes, queued output, unknown effect, original wait and cleanup debt; production stream/API freeze remains pending |
 | Query and recovery | Technical query and retained references; client launches/reattaches the single live/recovery owner; cleanup-only recovery cannot become a second launcher | Existing Guardian replay/query is observed; production bootstrap, exclusive recovery and durable Docker journal remain |
 | Release facts and authority | Resource identity mismatch refuses; a mount path is not delete authority; technical cleanup facts do not mint product truth or grants | Known disposable process identities are independently observed; production resource release receipts remain unimplemented |
@@ -140,7 +140,15 @@ exit 0 and owned container removal were checked. This qualifies that source's
 declared in-container TEST scope. Host keeper transport, production tuple and
 repository bootstrap remain open.
 
-## Next keeper TEST slice — planned, not qualified
+## Next keeper TEST slice — carrier candidate, not qualified
+
+The first [host carrier increment](init-fixture/README.md#additive-host-keeper-carrier-test--candidate)
+now has a Rust keeper and three host test functions in the existing native lane.
+It uses explicit Docker CLI attach-before-start and an isolated stdio TEST mode,
+binding one same-boot/time-namespace absolute deadline. Its eight scenario runs
+exercise carrier/refusal, controller loss/stall and honest cleanup-debt outcomes;
+they are not completion of all eight lifecycle cases below. Original hosted
+qualification is required before continuing the journal/recovery increment.
 
 Keep this continuation in the native owner: one host-side Rust keeper, one
 disposable container and the existing synthetic workload. Preserve the Guardian
@@ -177,6 +185,10 @@ Implement in this order:
    returned container ID. Recovery cannot reset a duration or infer original
    release from a different daemon. Unprovable identity/deadline permits no new
    workload and retains debt. Recovery remains cleanup-only for the same key.
+   The carrier's SO_PEERCRED peer may be a socket-activation listener rather than
+   dockerd; peer PID/birth and persistent Engine.ID alone do not qualify restart
+   generation. Prove that generation before the changed-daemon recovery case,
+   or retain unknown/debt without claiming absence.
 3. **Run the eight cases below through that keeper and carrier.** Use real Docker
    operations, original process handles and independent resource observations.
    Drop actual replies or kill/stall the owned controller/keeper at the named

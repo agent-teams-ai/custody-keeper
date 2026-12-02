@@ -1,0 +1,806 @@
+//! Literal-wire tests on the host, against an actual Docker daemon and image.
+//! No daemon mock, provider, user workspace, or production transport claim.
+#![cfg(target_os = "linux")]
+use serde_json::{Value, json};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn now() -> u64 {
+    let mut value: libc::timespec = unsafe { std::mem::zeroed() };
+    assert_eq!(
+        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut value) },
+        0
+    );
+    u64::try_from(value.tv_sec).unwrap() * 1000 + u64::try_from(value.tv_nsec).unwrap() / 1_000_000
+}
+fn proc_stat(pid: u32) -> (String, u32) {
+    let text = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let fields: Vec<_> = text
+        .rsplit_once(") ")
+        .unwrap()
+        .1
+        .split_whitespace()
+        .collect();
+    (fields[19].to_owned(), fields[1].parse().unwrap())
+}
+struct Witness {
+    pid: u32,
+    birth: String,
+    fd: OwnedFd,
+}
+impl Witness {
+    fn open(pid: u32) -> Self {
+        let (birth, _) = proc_stat(pid);
+        let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+        assert!(raw >= 0, "pidfd_open: {}", std::io::Error::last_os_error());
+        let fd = unsafe { OwnedFd::from_raw_fd(raw as i32) };
+        assert_eq!(proc_stat(pid).0, birth);
+        Self { pid, birth, fd }
+    }
+    fn signal(&self, signal: i32) {
+        assert_eq!(
+            unsafe {
+                libc::syscall(
+                    libc::SYS_pidfd_send_signal,
+                    self.fd.as_raw_fd(),
+                    signal,
+                    std::ptr::null::<libc::siginfo_t>(),
+                    0,
+                )
+            },
+            0,
+            "signal original {} birth {}",
+            self.pid,
+            self.birth
+        );
+    }
+    fn record(&self) -> Value {
+        json!({"pid":self.pid,"birth":self.birth,"ppid":proc_stat(self.pid).1,
+            "exe":fs::read_link(format!("/proc/{}/exe", self.pid)).unwrap(),
+            "pid_namespace":fs::read_link(format!("/proc/{}/ns/pid", self.pid)).unwrap()})
+    }
+}
+fn bound(fd: i32) {
+    assert_eq!(unsafe { libc::fcntl(fd, libc::F_SETPIPE_SZ, 4096) }, 4096);
+    assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETPIPE_SZ) }, 4096);
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    assert!(flags >= 0);
+    assert_eq!(
+        unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
+        0
+    );
+}
+fn inherited(command: &mut Command, socket: &UnixStream) {
+    let raw = socket.as_raw_fd();
+    unsafe {
+        command.pre_exec(move || {
+            if libc::dup2(raw, 3) < 0 || libc::fcntl(3, libc::F_SETFD, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+struct Fixture {
+    keeper: Child,
+    controller: Child,
+    input: ChildStdin,
+    output: ChildStdout,
+    buffer: Vec<u8>,
+    workload_stdout: Vec<u8>,
+    root: PathBuf,
+    docker: String,
+    endpoint: String,
+    id: Option<String>,
+    finished: bool,
+}
+impl Fixture {
+    fn start(case: &str, mode: &str, fault: Option<&str>) -> Self {
+        let root = PathBuf::from(
+            std::env::var_os("NATIVE_KEEPER_EVIDENCE")
+                .expect("actual host fixture evidence path required"),
+        )
+        .join(case);
+        fs::create_dir(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        let docker = std::env::var("NATIVE_KEEPER_DOCKER").expect("actual Docker CLI required");
+        let endpoint = std::env::var("NATIVE_KEEPER_ENDPOINT")
+            .expect("actual explicit Docker endpoint required");
+        let image = std::env::var("NATIVE_KEEPER_IMAGE").expect("actual built image ID required");
+        let mut config = json!({"docker":docker,"endpoint":endpoint,"image":image,"evidence":root,"attempt":case,"mode":mode});
+        if let Some(fault) = fault {
+            config["handshake_fault"] = json!(fault);
+        }
+        let path = root.join("config.json");
+        fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+        let (owner, client) = UnixStream::pair().unwrap();
+        let mut keeper = Command::new(env!("CARGO_BIN_EXE_custody-keeper-fixture"));
+        keeper
+            .args(["--config"])
+            .arg(&path)
+            .args(["--control-fd", "3"])
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(File::create(root.join("keeper-stderr.log")).unwrap())
+            .process_group(0);
+        inherited(&mut keeper, &owner);
+        let keeper = keeper.spawn().unwrap();
+        let mut controller = Command::new(env!("CARGO_BIN_EXE_custody-controller-fixture"));
+        controller
+            .args(["--control-fd", "3"])
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(File::create(root.join("controller-stderr.log")).unwrap())
+            .process_group(0);
+        inherited(&mut controller, &client);
+        let mut controller = controller.spawn().unwrap();
+        drop(owner);
+        drop(client);
+        let input = controller.stdin.take().unwrap();
+        let output = controller.stdout.take().unwrap();
+        bound(input.as_raw_fd());
+        bound(output.as_raw_fd());
+        let k = Witness::open(keeper.id());
+        let c = Witness::open(controller.id());
+        assert_eq!(proc_stat(k.pid).1, std::process::id());
+        assert_eq!(proc_stat(c.pid).1, std::process::id());
+        let host_namespace = fs::read_link("/proc/self/ns/pid").unwrap();
+        assert_eq!(
+            fs::read_link(format!("/proc/{}/ns/pid", k.pid)).unwrap(),
+            host_namespace
+        );
+        assert_eq!(
+            fs::read_link(format!("/proc/{}/ns/pid", c.pid)).unwrap(),
+            host_namespace
+        );
+        fs::write(
+            root.join("external-processes.json"),
+            serde_json::to_vec_pretty(
+                &json!({"host_pid":std::process::id(),"keeper":k.record(),"controller":c.record()}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        Self {
+            keeper,
+            controller,
+            input,
+            output,
+            buffer: Vec::new(),
+            workload_stdout: Vec::new(),
+            root,
+            docker,
+            endpoint,
+            id: None,
+            finished: false,
+        }
+    }
+    fn send(&mut self, value: &Value) {
+        let mut bytes = serde_json::to_vec(value).unwrap();
+        bytes.push(b'\n');
+        let until = Instant::now() + Duration::from_secs(3);
+        let mut offset = 0;
+        while offset < bytes.len() {
+            assert!(Instant::now() < until, "controller input stalled");
+            match self.input.write(&bytes[offset..]) {
+                Ok(0) => panic!("controller input closed"),
+                Ok(count) => offset += count,
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) =>
+                {
+                    std::thread::sleep(Duration::from_millis(2))
+                }
+                Err(error) => panic!("controller input: {error}"),
+            }
+        }
+    }
+    fn next(&mut self) -> Value {
+        let until = Instant::now() + Duration::from_secs(8);
+        loop {
+            if let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
+                let value: Value =
+                    serde_json::from_slice(&self.buffer.drain(..=end).collect::<Vec<_>>()).unwrap();
+                if value["kind"] == "init_output" && value["output"]["stream"] == "stdout" {
+                    let hex = value["output"]["bytes_hex"].as_str().unwrap();
+                    assert!(hex.len().is_multiple_of(2));
+                    for offset in (0..hex.len()).step_by(2) {
+                        self.workload_stdout
+                            .push(u8::from_str_radix(&hex[offset..offset + 2], 16).unwrap());
+                    }
+                    assert!(self.workload_stdout.len() <= 8192);
+                }
+                return value;
+            }
+            assert!(
+                Instant::now() < until,
+                "no actual keeper reply; stderr={}",
+                fs::read_to_string(self.root.join("keeper-stderr.log")).unwrap()
+            );
+            let mut bytes = [0; 4096];
+            match self.output.read(&mut bytes) {
+                Ok(0) => panic!(
+                    "controller output closed; stderr={}",
+                    fs::read_to_string(self.root.join("keeper-stderr.log")).unwrap()
+                ),
+                Ok(count) => {
+                    self.buffer.extend_from_slice(&bytes[..count]);
+                    assert!(self.buffer.len() <= 65536);
+                }
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) =>
+                {
+                    std::thread::sleep(Duration::from_millis(2))
+                }
+                Err(error) => panic!("controller read: {error}"),
+            }
+        }
+    }
+    fn matching(&mut self, predicate: impl Fn(&Value) -> bool) -> Value {
+        let until = Instant::now() + Duration::from_secs(8);
+        loop {
+            let value = self.next();
+            if predicate(&value) {
+                return value;
+            }
+            assert!(Instant::now() < until);
+        }
+    }
+    fn output_until(&mut self, expected: &[u8]) {
+        let until = Instant::now() + Duration::from_secs(3);
+        while !self
+            .workload_stdout
+            .windows(expected.len())
+            .any(|bytes| bytes == expected)
+        {
+            assert!(Instant::now() < until, "missing actual workload stdout");
+            self.next();
+        }
+        fs::write(
+            self.root.join("independent-workload-stdout.txt"),
+            &self.workload_stdout,
+        )
+        .unwrap();
+    }
+    fn prepared(&mut self) -> Value {
+        let value = self.matching(|value| value["kind"] == "prepared");
+        self.id = Some(
+            value["binding"]["container_id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+        let inspected: Value = serde_json::from_slice(&self.docker(&[
+            "container",
+            "inspect",
+            self.id.as_ref().unwrap(),
+        ]))
+        .unwrap();
+        let object = &inspected[0];
+        assert_eq!(object["Id"], self.id.as_ref().unwrap().as_str());
+        assert_eq!(object["Image"], value["binding"]["image_id"]);
+        assert_eq!(object["State"]["Running"], true);
+        assert_eq!(object["Config"]["Tty"], false);
+        assert_eq!(object["Config"]["StdinOnce"], true);
+        assert_eq!(object["Config"]["Entrypoint"], json!(["/fixture/tini"]));
+        let init_pid = value["init_pid"].as_u64().unwrap();
+        assert!(init_pid > 1);
+        let init_exe = format!("/proc/{init_pid}/exe");
+        let executables = self.docker(&[
+            "exec",
+            self.id.as_ref().unwrap(),
+            "/usr/bin/readlink",
+            "/proc/1/exe",
+            &init_exe,
+        ]);
+        assert_eq!(
+            std::str::from_utf8(&executables).unwrap(),
+            "/fixture/tini\n/fixture/custody-init-fixture\n"
+        );
+        let init_stat = format!("/proc/{init_pid}/stat");
+        let stat = self.docker(&["exec", self.id.as_ref().unwrap(), "/bin/cat", &init_stat]);
+        let stat = std::str::from_utf8(&stat).unwrap();
+        let fields: Vec<_> = stat
+            .rsplit_once(") ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .collect();
+        assert_eq!(
+            fields[1], "1",
+            "original init must be the direct child of Tini PID1"
+        );
+        fs::write(self.root.join("independent-init-identity.json"), serde_json::to_vec_pretty(&json!({
+            "init_pid":init_pid,"init_ppid":1,"init_birth":fields[19],"executables":std::str::from_utf8(&executables).unwrap()})).unwrap()).unwrap();
+        // Read through the actual container with its selected UID. Host procfs
+        // ptrace restrictions on UID 65532 are not weakened for observation.
+        let namespaces = self.docker(&[
+            "exec",
+            self.id.as_ref().unwrap(),
+            "/usr/bin/readlink",
+            "/proc/1/ns/pid",
+            "/proc/1/ns/time",
+        ]);
+        let namespaces: Vec<_> = std::str::from_utf8(&namespaces).unwrap().lines().collect();
+        assert_ne!(
+            namespaces[0],
+            fs::read_link("/proc/self/ns/pid")
+                .unwrap()
+                .to_str()
+                .unwrap()
+        );
+        assert_eq!(
+            namespaces[1],
+            fs::read_link("/proc/self/ns/time")
+                .unwrap()
+                .to_str()
+                .unwrap()
+        );
+        let top = self.docker(&[
+            "top",
+            self.id.as_ref().unwrap(),
+            "-eo",
+            "pid,ppid,comm,args",
+        ]);
+        let text = std::str::from_utf8(&top).unwrap();
+        assert!(text.contains("/fixture/custody-init-fixture --docker-stdio-test"));
+        assert!(
+            !text.contains("--fixture-child"),
+            "unpermitted workload: {text}"
+        );
+        fs::write(
+            self.root.join("independent-before-dispatch.json"),
+            serde_json::to_vec_pretty(&object).unwrap(),
+        )
+        .unwrap();
+        fs::write(self.root.join("independent-before-dispatch-top.txt"), top).unwrap();
+        value
+    }
+    fn permit(&self, prepared: &Value, lifetime: u64) -> Value {
+        json!({"kind":"dispatch","permit":{"attempt":self.root.file_name().unwrap().to_str().unwrap(),"purpose":"synthetic-workload",
+            "binding":prepared["binding"],"deadline":{"clock":"CLOCK_MONOTONIC",
+            "boot_id":fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap().trim(),
+            "time_namespace":fs::read_link("/proc/self/ns/time").unwrap(),"expires_ms":now()+lifetime}}})
+    }
+    fn start_workload(&mut self, permit: &Value) -> Value {
+        self.send(permit);
+        let value = self.matching(|value| {
+            value["kind"] == "init_result" && value["result"]["request_id"] == "original-start"
+        });
+        assert_eq!(value["result"]["result"], "ok");
+        assert_eq!(value["result"]["observation"]["launches"], 1);
+        assert_eq!(
+            value["result"]["observation"]["absolute_deadline"],
+            permit["permit"]["deadline"]
+        );
+        let top = self.docker(&[
+            "top",
+            self.id.as_ref().unwrap(),
+            "-eo",
+            "pid,ppid,comm,args",
+        ]);
+        assert_eq!(
+            std::str::from_utf8(&top)
+                .unwrap()
+                .lines()
+                .filter(|line| line.contains("--fixture-child"))
+                .count(),
+            1
+        );
+        fs::write(self.root.join("independent-started-top.txt"), top).unwrap();
+        value
+    }
+    fn docker(&self, args: &[&str]) -> Vec<u8> {
+        let output = Command::new("/usr/bin/timeout")
+            .args(["--signal=KILL", "5"])
+            .arg(&self.docker)
+            .args(["--host", &self.endpoint, "--config"])
+            .arg(self.root.join("docker-config"))
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "independent Docker observation failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stdout.len() <= 65536);
+        output.stdout
+    }
+    fn finish(&mut self, success: bool) -> Value {
+        let until = Instant::now() + Duration::from_secs(25);
+        let status = loop {
+            if let Some(status) = self.keeper.try_wait().unwrap() {
+                break status;
+            }
+            assert!(Instant::now() < until, "original keeper did not join");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(
+            status.success(),
+            success,
+            "keeper stderr={}",
+            fs::read_to_string(self.root.join("keeper-stderr.log")).unwrap()
+        );
+        if self.controller.try_wait().unwrap().is_none() {
+            self.controller.kill().unwrap();
+        }
+        self.controller.wait().unwrap();
+        let report: Value =
+            serde_json::from_slice(&fs::read(self.root.join("report.json")).unwrap()).unwrap();
+        let id = report["container_id"].as_str().unwrap();
+        let filter = format!("id={id}");
+        assert!(
+            self.docker(&[
+                "container",
+                "ls",
+                "--all",
+                "--no-trunc",
+                "--filter",
+                &filter,
+                "--format",
+                "{{.ID}}"
+            ])
+            .is_empty()
+        );
+        assert_eq!(report["release"]["exact_removal_acknowledged"], true);
+        assert_eq!(
+            report["release"]["original_absent_from_exact_id_listing"],
+            true
+        );
+        assert_eq!(report["release"]["attach_cli_joined"], true);
+        if success {
+            assert_eq!(report["release"]["attach_cli_exit_code"], 0);
+        }
+        assert!(report["io"]["frontend_queue_peak_bytes"].as_u64().unwrap() <= 16384);
+        assert!(report["io"]["backend_queue_peak_bytes"].as_u64().unwrap() <= 65536);
+        assert!(report["io"]["frontend_input_peak_bytes"].as_u64().unwrap() <= 65536);
+        assert!(report["io"]["backend_output_peak_bytes"].as_u64().unwrap() <= 65536);
+        assert!(report["io"]["backend_stderr_peak_bytes"].as_u64().unwrap() <= 65536);
+        self.finished = true;
+        println!(
+            "host_keeper_case {} {}",
+            self.root.file_name().unwrap().to_str().unwrap(),
+            report
+        );
+        report
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        let _ = self.controller.kill();
+        let _ = self.controller.wait();
+        let until = Instant::now() + Duration::from_secs(3);
+        while self.keeper.try_wait().ok().flatten().is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = self.keeper.kill();
+        let _ = self.keeper.wait();
+        if let Ok(bytes) = fs::read(self.root.join("created.json"))
+            && let Ok(value) = serde_json::from_slice::<Value>(&bytes)
+            && let Some(id) = value["container_id"].as_str()
+            && id.len() == 64
+            && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            // TEST rescue is separately retained and never converts this panic
+            // or a missing keeper release receipt into a passing native result.
+            let output = Command::new("/usr/bin/timeout")
+                .args(["--signal=KILL", "5"])
+                .arg(&self.docker)
+                .args(["--host", &self.endpoint, "--config"])
+                .arg(self.root.join("docker-config"))
+                .args(["rm", "--force", id])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .output();
+            eprintln!("test_rescue original_container={id} not_keeper_release=true");
+            let _ = fs::write(self.root.join("test-rescue.json"), serde_json::to_vec_pretty(&json!({"container_id":id,
+                "not_keeper_release":true,"command_success":output.as_ref().is_ok_and(|out| out.status.success())})).unwrap());
+        }
+    }
+}
+
+#[test]
+fn b01_real_carrier_identity_handshake_and_late_start_refusals() {
+    let mut fixture = Fixture::start("carrier-positive", "echo", None);
+    let prepared = fixture.prepared();
+    for (field, wrong) in [
+        ("container_id", "0".repeat(64)),
+        ("image_id", format!("sha256:{}", "0".repeat(64))),
+    ] {
+        let mut permit = fixture.permit(&prepared, 2000);
+        permit["permit"]["binding"][field] = json!(wrong);
+        fixture.send(&permit);
+        assert_eq!(
+            fixture.matching(|value| value["kind"] == "refused")["reason"],
+            "dispatch_identity_mismatch"
+        );
+    }
+    let mut wrong = fixture.permit(&prepared, 2000);
+    wrong["permit"]["binding"]["daemon"]["engine_id"] = json!("another-daemon");
+    fixture.send(&wrong);
+    assert_eq!(
+        fixture.matching(|value| value["kind"] == "refused")["reason"],
+        "dispatch_identity_mismatch"
+    );
+    let mut wrong = fixture.permit(&prepared, 2000);
+    wrong["permit"]["deadline"]["time_namespace"] = json!("time:[1]");
+    fixture.send(&wrong);
+    assert_eq!(
+        fixture.matching(|value| value["kind"] == "refused")["reason"],
+        "original_deadline_refused"
+    );
+    let mut wrong = fixture.permit(&prepared, 2000);
+    wrong["permit"]["deadline"]["boot_id"] = json!("00000000-0000-0000-0000-000000000000");
+    fixture.send(&wrong);
+    assert_eq!(
+        fixture.matching(|value| value["kind"] == "refused")["reason"],
+        "original_deadline_refused"
+    );
+    let permit = fixture.permit(&prepared, 2000);
+    let started = fixture.start_workload(&permit);
+    fixture.output_until(b"control_closed:true");
+    fixture.send(&permit);
+    let replay = fixture.matching(|value| value["kind"] == "dispatch_retained");
+    assert_eq!(
+        replay["observation"]["child_pid"],
+        started["result"]["observation"]["child_pid"]
+    );
+    let mut changed = permit.clone();
+    changed["permit"]["deadline"]["expires_ms"] =
+        json!(permit["permit"]["deadline"]["expires_ms"].as_u64().unwrap() + 1000);
+    fixture.send(&changed);
+    assert_eq!(
+        fixture.matching(|value| value["kind"] == "refused")["reason"],
+        "original_dispatch_conflict"
+    );
+    fixture.send(&json!({"kind":"write","request_id":"input-one","bytes_hex":"666978747572650a"}));
+    fixture.output_until(b"fixture\n");
+    for _ in 0..8 {
+        fixture.send(&json!({"kind":"query"}));
+        let response = fixture.matching(|value| {
+            value["kind"] == "init_result" && value["result"]["request_id"] == "observe"
+        });
+        if response["result"]["observation"]["writes"][0]["pipe_written_bytes"] == 8 {
+            break;
+        }
+    }
+    fixture.send(&json!({"kind":"stop"}));
+    let report = fixture.finish(true);
+    assert_eq!(report["release"]["cleanup_debt"], false);
+    assert_eq!(report["start_frames_queued"], 1);
+    assert_eq!(report["init_observation"]["launches"], 1);
+    assert_eq!(
+        report["init_observation"]["absolute_deadline"],
+        permit["permit"]["deadline"]
+    );
+    assert_eq!(report["init_observation"]["stop_reason"], "peer_loss");
+    assert_eq!(report["init_observation"]["root_exit_code"], 0);
+    assert_eq!(
+        report["init_observation"]["writes"][0]["pipe_written_bytes"],
+        8
+    );
+    assert_eq!(
+        report["init_observation"]["writes"][0]["effect_outcome"],
+        "unknown"
+    );
+
+    for (case, fault, field) in [
+        (
+            "carrier-bad-hello",
+            "incompatible_hello",
+            "handshake_refused",
+        ),
+        (
+            "carrier-short-ack",
+            "drop_hello_ack",
+            "ack_discarded_after_actual_byte",
+        ),
+    ] {
+        let mut fixture = Fixture::start(case, "hold", Some(fault));
+        let report = fixture.finish(true);
+        assert_eq!(report[field], true);
+        assert_eq!(report["start_frames_queued"], 0);
+        assert_eq!(report["init_observation"]["launches"], 0);
+        assert_eq!(report["release"]["cleanup_debt"], false);
+    }
+    let mut late = Fixture::start("carrier-late-start", "hold", None);
+    let prepared = late.prepared();
+    let cli = Witness::open(prepared["attach_cli_pid"].as_u64().unwrap() as u32);
+    cli.signal(libc::SIGSTOP);
+    let permit = late.permit(&prepared, 250);
+    late.send(&permit);
+    let expiry = permit["permit"]["deadline"]["expires_ms"].as_u64().unwrap();
+    while now() <= expiry + 100 {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    cli.signal(libc::SIGCONT);
+    let report = late.finish(true);
+    assert_eq!(report["start_frames_queued"], 1);
+    assert_eq!(report["init_observation"]["launches"], 0);
+    assert_eq!(
+        report["init_observation"]["start_outcome"],
+        "original_deadline_refused"
+    );
+    assert_eq!(report["accepted_deadline"], permit["permit"]["deadline"]);
+    assert_eq!(report["stop_reason"], "original_deadline");
+}
+
+#[test]
+fn b02_external_controller_death_preserves_partial_input_and_original_custody() {
+    let mut fixture = Fixture::start("controller-death", "hold", None);
+    let prepared = fixture.prepared();
+    let permit = fixture.permit(&prepared, 4000);
+    fixture.start_workload(&permit);
+    fixture.send(&json!({"kind":"write","request_id":"original-partial-input","bytes_hex":"61".repeat(16384)}));
+    let mut observed = 0;
+    for _ in 0..12 {
+        fixture.send(&json!({"kind":"query"}));
+        let response = fixture.matching(|value| {
+            value["kind"] == "init_result" && value["result"]["request_id"] == "observe"
+        });
+        observed = response["result"]["observation"]["writes"][0]["pipe_written_bytes"]
+            .as_u64()
+            .unwrap_or(0);
+        if observed == 4096 {
+            break;
+        }
+    }
+    assert_eq!(observed, 4096);
+    assert!(fixture.keeper.try_wait().unwrap().is_none());
+    fixture.controller.kill().unwrap();
+    assert_eq!(
+        fixture.controller.wait().unwrap().signal(),
+        Some(libc::SIGKILL)
+    );
+    let report = fixture.finish(true);
+    assert_eq!(report["stop_reason"], "controller_loss");
+    assert!(
+        report["controller_lost_ms"].as_u64().unwrap()
+            < permit["permit"]["deadline"]["expires_ms"].as_u64().unwrap()
+    );
+    assert_eq!(report["accepted_deadline"], permit["permit"]["deadline"]);
+    assert_eq!(report["init_observation"]["stop_reason"], "peer_loss");
+    assert_eq!(report["init_observation"]["stdin_closed"], true);
+    assert_eq!(report["init_observation"]["root_reaped"], true);
+    assert_eq!(report["init_observation"]["group_gone"], true);
+    assert_eq!(
+        report["init_observation"]["writes"][0]["requested_bytes"],
+        16384
+    );
+    assert_eq!(
+        report["init_observation"]["writes"][0]["pipe_written_bytes"],
+        observed
+    );
+    assert_eq!(
+        report["init_observation"]["writes"][0]["outcome"],
+        "partial"
+    );
+    assert_eq!(
+        report["init_observation"]["writes"][0]["effect_outcome"],
+        "unknown"
+    );
+    assert!(
+        report["io"]["backend_transport_written_bytes"]
+            .as_u64()
+            .unwrap()
+            > 16384
+    );
+    assert_eq!(report["io"]["frontend_delivery_incomplete"], true);
+    assert_eq!(report["release"]["cleanup_debt"], false);
+}
+
+#[test]
+fn b03_stalled_frontend_and_backend_keep_original_deadline_and_visible_debt() {
+    let mut fixture = Fixture::start("controller-stall", "ignore_eof", None);
+    let prepared = fixture.prepared();
+    let permit = fixture.permit(&prepared, 1800);
+    fixture.start_workload(&permit);
+    let cli = Witness::open(prepared["attach_cli_pid"].as_u64().unwrap() as u32);
+    assert_eq!(proc_stat(cli.pid).1, fixture.keeper.id());
+    fs::write(
+        fixture.root.join("stalled-original-cli.json"),
+        serde_json::to_vec_pretty(&cli.record()).unwrap(),
+    )
+    .unwrap();
+    cli.signal(libc::SIGSTOP);
+    // The external controller remains alive. Its stdout is not consumed, while
+    // this many actual observations saturate all bounded frontend buffers.
+    for _ in 0..56 {
+        fixture.send(&json!({"kind":"query"}));
+    }
+    let expiry = permit["permit"]["deadline"]["expires_ms"].as_u64().unwrap();
+    while now() <= expiry + 350 {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(fixture.controller.try_wait().unwrap().is_none());
+    assert!(fixture.keeper.try_wait().unwrap().is_none());
+    let inspected: Value = serde_json::from_slice(&fixture.docker(&[
+        "container",
+        "inspect",
+        fixture.id.as_ref().unwrap(),
+    ]))
+    .unwrap();
+    assert_eq!(
+        inspected[0]["State"]["Running"], false,
+        "init absolute deadline must work with attach stopped"
+    );
+    assert_eq!(inspected[0]["State"]["Pid"], 0);
+    fs::write(
+        fixture
+            .root
+            .join("independent-deadline-while-cli-stopped.json"),
+        serde_json::to_vec_pretty(&inspected).unwrap(),
+    )
+    .unwrap();
+    cli.signal(libc::SIGCONT);
+    let report = fixture.finish(true);
+    assert_eq!(report["stop_reason"], "original_deadline");
+    let stopped = report["stop_ms"].as_u64().unwrap();
+    assert!((expiry..=expiry + 250).contains(&stopped));
+    assert_eq!(
+        report["init_observation"]["absolute_deadline"],
+        permit["permit"]["deadline"]
+    );
+    assert_eq!(report["init_observation"]["stop_reason"], "deadline");
+    assert_eq!(report["io"]["frontend_delivery_incomplete"], true);
+    assert_eq!(report["release"]["cleanup_debt"], false);
+
+    let mut debt = Fixture::start("attach-stall-debt", "ignore_eof", None);
+    let prepared = debt.prepared();
+    let permit = debt.permit(&prepared, 700);
+    debt.start_workload(&permit);
+    let cli = Witness::open(prepared["attach_cli_pid"].as_u64().unwrap() as u32);
+    cli.signal(libc::SIGSTOP);
+    let report = debt.finish(false);
+    assert_eq!(report["stop_reason"], "original_deadline");
+    assert_eq!(report["accepted_deadline"], permit["permit"]["deadline"]);
+    assert_eq!(report["release"]["cleanup_debt"], true);
+    assert_eq!(report["release"]["init_settled"], false);
+    assert!(report["init_observation"].is_null());
+    assert!(
+        report["carrier_error"]
+            .as_str()
+            .unwrap()
+            .contains("attach_cleanup_deadline")
+    );
+    // Removal and the original CLI join do not manufacture an init wait receipt.
+    assert_eq!(report["release"]["exact_removal_acknowledged"], true);
+    assert_eq!(report["release"]["attach_cli_joined"], true);
+
+    let mut diagnostic = Fixture::start("diagnostic-write-failure", "echo", None);
+    let prepared = diagnostic.prepared();
+    let permit = diagnostic.permit(&prepared, 2000);
+    diagnostic.start_workload(&permit);
+    fs::write(
+        diagnostic.root.join("container-final.json"),
+        b"{\"test_injected_create_new_collision\":true}\n",
+    )
+    .unwrap();
+    diagnostic.send(&json!({"kind":"stop"}));
+    let report = diagnostic.finish(false);
+    assert_eq!(report["diagnostic_write_failed"], true);
+    assert_eq!(report["release"]["cleanup_debt"], false);
+    assert_eq!(report["release"]["exact_removal_acknowledged"], true);
+    assert_eq!(report["release"]["attach_cli_joined"], true);
+}
