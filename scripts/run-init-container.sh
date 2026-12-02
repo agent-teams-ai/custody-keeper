@@ -94,6 +94,9 @@ PY
 # The test binary runs on the host. Only Tini/init and its closed synthetic
 # child run in each independently identified disposable container.
 export NATIVE_KEEPER_DOCKER="$(command -v docker)"
+export NATIVE_KEEPER_CURL="$(readlink -f "$(command -v curl)")"
+"$NATIVE_KEEPER_CURL" -q --version > "$native_init_evidence/keeper/curl-version.txt"
+sha256sum "$NATIVE_KEEPER_CURL" > "$native_init_evidence/keeper/curl-sha256.txt"
 export NATIVE_KEEPER_ENDPOINT="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
 case "$NATIVE_KEEPER_ENDPOINT" in unix:///*) ;;
   *) printf 'Expected explicit local Docker TEST endpoint\n' >&2; exit 1 ;;

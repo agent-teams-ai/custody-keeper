@@ -111,10 +111,11 @@ impl Fixture {
         fs::create_dir(&root).unwrap();
         fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
         let docker = std::env::var("NATIVE_KEEPER_DOCKER").expect("actual Docker CLI required");
+        let curl = std::env::var("NATIVE_KEEPER_CURL").expect("actual curl executable required");
         let endpoint = std::env::var("NATIVE_KEEPER_ENDPOINT")
             .expect("actual explicit Docker endpoint required");
         let image = std::env::var("NATIVE_KEEPER_IMAGE").expect("actual built image ID required");
-        let mut config = json!({"docker":docker,"endpoint":endpoint,"image":image,"evidence":root,"attempt":case,"mode":mode});
+        let mut config = json!({"docker":docker,"curl":curl,"endpoint":endpoint,"image":image,"evidence":root,"attempt":case,"mode":mode});
         if let Some(fault) = fault {
             config["handshake_fault"] = json!(fault);
         }
@@ -444,6 +445,27 @@ impl Fixture {
         self.controller.wait().unwrap();
         let report: Value =
             serde_json::from_slice(&fs::read(self.root.join("report.json")).unwrap()).unwrap();
+        let reader: Value =
+            serde_json::from_slice(&fs::read(self.root.join("identity-reader.json")).unwrap())
+                .unwrap();
+        let observed_hash =
+            fs::read_to_string(self.root.parent().unwrap().join("curl-sha256.txt")).unwrap();
+        let observed_version =
+            fs::read_to_string(self.root.parent().unwrap().join("curl-version.txt")).unwrap();
+        assert_eq!(
+            reader["executable"],
+            json!(fs::canonicalize(std::env::var_os("NATIVE_KEEPER_CURL").unwrap()).unwrap())
+        );
+        assert_eq!(
+            reader["sha256"],
+            observed_hash.split_whitespace().next().unwrap()
+        );
+        assert_eq!(reader["version_output"], observed_version);
+        assert_eq!(reader["unix_sockets"], true);
+        assert_eq!(reader["http_status_required"], 200);
+        assert_eq!(reader["owner_timeout_ms"], 3000);
+        assert_eq!(reader["body_limit_bytes"], 65536);
+        assert_eq!(reader["hermetic_dynamic_library_closure"], false);
         let id = report["container_id"].as_str().unwrap();
         let filter = format!("id={id}");
         assert!(

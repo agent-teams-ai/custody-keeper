@@ -1,5 +1,5 @@
 //! Closed Docker CLI TEST adapter. Original endpoint and full ID only.
-use super::{clock, io as bounded};
+use super::{clock, identity_reader::IdentityReader, io as bounded};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
@@ -137,11 +137,12 @@ pub struct Docker {
     executable: PathBuf,
     socket: PathBuf,
     config: PathBuf,
+    identity_reader: IdentityReader,
     pub daemon: Daemon,
 }
 
 impl Docker {
-    pub fn open(executable: &Path, endpoint: &str, root: &Path) -> io::Result<Self> {
+    pub fn open(executable: &Path, curl: &Path, endpoint: &str, root: &Path) -> io::Result<Self> {
         let socket = fs::canonicalize(
             endpoint
                 .strip_prefix("unix://")
@@ -153,6 +154,7 @@ impl Docker {
             return Err(io::Error::other("docker_cli_required"));
         }
         let before = peer(&socket)?;
+        let identity_reader = IdentityReader::open(curl, root)?;
         let config = root.join("docker-config");
         fs::create_dir(&config)?;
         fs::set_permissions(&config, fs::Permissions::from_mode(0o700))?;
@@ -160,19 +162,15 @@ impl Docker {
             executable,
             socket: socket.clone(),
             config,
+            identity_reader,
             daemon: Daemon {
                 endpoint: format!("unix://{}", socket.display()),
                 engine_id: String::new(),
                 peer: before.clone(),
             },
         };
-        let engine: String =
-            serde_json::from_slice(&docker.run(&["info", "--format", "{{json .ID}}"])?)?;
-        if engine.is_empty()
-            || engine.len() > 128
-            || engine.bytes().any(|b| b.is_ascii_control())
-            || peer(&socket)? != before
-        {
+        let engine = docker.identity_reader.read(&socket)?;
+        if peer(&socket)? != before {
             return Err(io::Error::other("daemon_identity_unstable"));
         }
         docker.daemon.engine_id = engine;
@@ -210,8 +208,7 @@ impl Docker {
         if peer(&self.socket)? != self.daemon.peer {
             return Err(io::Error::other("daemon_generation_mismatch"));
         }
-        let engine: String =
-            serde_json::from_slice(&self.run(&["info", "--format", "{{json .ID}}"])?)?;
+        let engine = self.identity_reader.read(&self.socket)?;
         if engine != self.daemon.engine_id || peer(&self.socket)? != self.daemon.peer {
             return Err(io::Error::other("daemon_generation_mismatch"));
         }

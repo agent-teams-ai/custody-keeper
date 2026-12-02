@@ -74,7 +74,7 @@ original wait, group absence and stream closure within its budget, init emits
 `cleanup_debt: true` and exits 2. The outer keeper remains responsible for that
 holder; process exit or a transport failure cannot mint a successful release.
 
-## Six native cases and three focused unit cases
+## Six native cases and four focused unit cases
 
 The client uses literal JSON instead of importing the owner's request DTOs.
 It independently checks actual PPid, executable, process birth and descriptors,
@@ -112,6 +112,11 @@ still running and a completed child with an open writer remain distinguishable.
 The three-second Docker command bound is unchanged. A first `docker info` delay
 is not classified as transient or plugin-related without that observed evidence.
 
+The identity-reader parser unit accepts only complete HTTP 200 Engine.ID JSON.
+It refuses redirects, other statuses, missing or duplicate status markers,
+partial JSON, duplicate IDs and invalid/control-bearing IDs. This is parser
+evidence; it does not replace the actual daemon read in the host cases.
+
 ## Additive host keeper carrier TEST — candidate
 
 The same runner now builds a separate host `custody-keeper-fixture` and external
@@ -119,7 +124,13 @@ controller relay. The original six tests still run inside their own container.
 Three additional host tests use separate containers with Tini PID1 → init;
 independent PID, birth, parent and namespace observations establish that the
 keeper/controller remain on the host. These cases require their own exact-source
-original hosted qualification. The retained 43-test result does not qualify them.
+original hosted qualification. At source
+[`60d4cb52`](https://github.com/agent-teams-ai/custody-keeper/commit/60d4cb52f0303b7b18cde90dc6f6e9631f7aebd7),
+the [original campaign](https://github.com/agent-teams-ai/custody-keeper/actions/runs/46808704692/attempts/1)
+passed all four jobs and 48 tests: 36 Guardian, three unit, six init and three
+host test functions covering eight actual container scenarios. That retained
+qualification includes the negative debt cases; the identity-reader successor
+requires its own original source-bound campaign.
 
 The provisional carrier is Docker CLI `start --attach --interactive <full-id>`.
 The reviewed [Docker CLI v28.0.4 implementation](https://github.com/docker/cli/blob/v28.0.4/cli/command/container/start.go)
@@ -130,6 +141,25 @@ PID/birth/UID/boot, full container ID, immutable image ID and inspected closed
 create profile. `OpenStdin`, `AttachStdin` and `StdinOnce` must be true and TTY
 false. A name or label is not cleanup authority. The container receives neither
 a Docker socket nor a keeper/controller executable.
+
+Only Engine.ID observation uses the selected existing curl executable, with a
+fixed `GET /v1.48/info` on that original Unix socket. This removes the separate
+plugin-metadata child path in
+[Docker CLI v28.0.4 `info`](https://github.com/docker/cli/blob/v28.0.4/cli/command/system/info.go).
+It does not establish the cause of the earlier first-info timeout, which did not
+recur in the retained diagnostic campaign. The helper sets `-q` first, clears the
+environment and disables proxying, redirects and retries. It enables no netrc,
+authentication, compression or output-file option. Each captured subprocess
+retains its own three-second owner bound and 64 KiB stdout/stderr bounds; startup
+version, digest and HTTP reads are separate captures, not a three-second aggregate
+startup promise. Cleanup/join has its existing separate bound.
+
+The HTTP read requires the original successful exit, both pipe EOFs, exactly one
+HTTP 200 marker and complete JSON with a valid ID. Both initial and later peer/ID
+checks use it. Each case records the actual canonical binary, SHA256, curl/libcurl
+versions and UnixSockets support and compares the hash/version against independent
+runner observations. The executable hash does not claim a hermetic dynamic-library
+closure. Docker lifecycle and attach operations remain on their existing CLI.
 
 The observed endpoint/peer binding is not a dockerd restart-generation proof.
 With socket activation the peer can belong to systemd while Engine.ID persists

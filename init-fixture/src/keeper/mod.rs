@@ -1,5 +1,6 @@
 //! One live host TEST owner. These snapshots are not a recovery journal.
 mod docker;
+mod identity_reader;
 mod io;
 use custody_init_fixture::{clock, control::Control, protocol};
 use docker::{Binding, Docker};
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 #[serde(deny_unknown_fields)]
 struct Config {
     docker: PathBuf,
+    curl: PathBuf,
     endpoint: String,
     image: String,
     evidence: PathBuf,
@@ -423,7 +425,12 @@ pub fn run() -> stdio::Result<()> {
     }
     let config = load(Path::new(&args[1]))?;
     let mut control = Control::inherited(3)?;
-    let docker = match Docker::open(&config.docker, &config.endpoint, &config.evidence) {
+    let docker = match Docker::open(
+        &config.docker,
+        &config.curl,
+        &config.endpoint,
+        &config.evidence,
+    ) {
         Ok(docker) => docker,
         Err(error) => {
             // No create has been attempted. Failure to retain diagnostics must
