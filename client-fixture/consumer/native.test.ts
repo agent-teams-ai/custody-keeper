@@ -129,10 +129,17 @@ test('t04 lost partial-input receipt preserves the unknown suffix; controller lo
     assert.equal(lostObservation.child_pid, launched.child_pid);
     assert.deepEqual(lostObservation.absolute_deadline, dispatch.permit.deadline);
     assert.ok(Array.isArray(lostObservation.writes) && lostObservation.writes.length === 1);
-    assert.equal(object(lostObservation.writes[0]).request_id, 'partial-input');
-    assert.equal(object(lostObservation.writes[0]).requested_bytes, 16384);
-    assert.equal(object(lostObservation.writes[0]).pipe_written_bytes, 4096);
-    assert.equal(object(lostObservation.writes[0]).effect_outcome, 'unknown');
+    const lostWrite = object(lostObservation.writes[0]);
+    assert.equal(lostWrite.request_id, 'partial-input');
+    assert.equal(lostWrite.requested_bytes, 16384);
+    assert.equal(lostObservation.pipe_capacity_bytes, 4096);
+    // Loss selects the first actual positive progress receipt. The original
+    // init can report a strict prefix before the pipe reaches its full capacity.
+    const firstProgress = lostWrite.pipe_written_bytes;
+    assert.ok(typeof firstProgress === 'number' && Number.isSafeInteger(firstProgress)
+      && firstProgress > 0 && firstProgress <= 4096);
+    assert.equal(lostWrite.outcome, 'pending');
+    assert.equal(lostWrite.effect_outcome, 'unknown');
     let observed = await query(client);
     for (let count = 0; count < 12; count++) {
       assert.ok(Array.isArray(observed.writes));
@@ -143,6 +150,8 @@ test('t04 lost partial-input receipt preserves the unknown suffix; controller lo
     const written = object(observed.writes[0]);
     assert.equal(written.requested_bytes, 16384);
     assert.equal(written.pipe_written_bytes, 4096);
+    assert.equal(observed.pipe_capacity_bytes, 4096);
+    assert.deepEqual(observed.absolute_deadline, dispatch.permit.deadline);
     assert.equal(written.effect_outcome, 'unknown');
     assert.equal(observed.child_pid, launched.child_pid);
     await client.write('partial-input', Buffer.from('changed'));
@@ -157,9 +166,14 @@ test('t04 lost partial-input receipt preserves the unknown suffix; controller lo
     assert.equal(report.write_frames_queued, 1);
     assert.deepEqual(report.accepted_deadline, dispatch.permit.deadline);
     const final = object(report.init_observation);
-    assert.ok(Array.isArray(final.writes));
-    assert.equal(object(final.writes[0]).pipe_written_bytes, 4096);
-    assert.equal(object(final.writes[0]).effect_outcome, 'unknown');
+    assert.ok(Array.isArray(final.writes) && final.writes.length === 1);
+    const finalWrite = object(final.writes[0]);
+    assert.equal(finalWrite.request_id, 'partial-input');
+    assert.equal(finalWrite.requested_bytes, 16384);
+    assert.equal(finalWrite.pipe_written_bytes, 4096);
+    assert.equal(finalWrite.outcome, 'partial');
+    assert.equal(finalWrite.effect_outcome, 'unknown');
+    assert.equal(16384 - finalWrite.pipe_written_bytes, 12288);
     await save(join(fixture.root, 'consumer-result.json'), { dispatch, beforeLostQuery, discarded, observed, refused,
       unknown_suffix_bytes: 12288, suffix_replayed: false });
     complete(fixture);

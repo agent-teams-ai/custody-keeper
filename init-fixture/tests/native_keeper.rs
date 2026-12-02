@@ -396,6 +396,16 @@ impl Fixture {
             .stderr(File::create(root.join("controller-stderr.log")).unwrap())
             .process_group(0);
         inherited(&mut controller, &client);
+        // Parent-side diagnostics distinguish a stalled exec handshake from
+        // the finite protocol waits. These observations are not release facts.
+        let mut bootstrap_log = File::create_new(root.join("bootstrap-progress.log")).unwrap();
+        writeln!(
+            bootstrap_log,
+            "{} controller_spawn_requested host_pid={}",
+            now(),
+            std::process::id()
+        )
+        .unwrap();
         // Complete the auxiliary process setup before starting the keeper's
         // finite hello budget. This guard owns the original Child on failure.
         let mut bootstrap = ControllerBootstrap {
@@ -403,6 +413,13 @@ impl Fixture {
             root: root.clone(),
         };
         let controller = bootstrap.child.as_mut().unwrap();
+        writeln!(
+            bootstrap_log,
+            "{} controller_spawned pid={}",
+            now(),
+            controller.id()
+        )
+        .unwrap();
         let input = controller.stdin.take().unwrap();
         let output = controller.stdout.take().unwrap();
         bound(input.as_raw_fd());
@@ -416,6 +433,13 @@ impl Fixture {
         );
         let controller_record = c.record();
         let controller_captured_ms = now();
+        writeln!(
+            bootstrap_log,
+            "{} controller_identity_captured pid={}",
+            now(),
+            controller.id()
+        )
+        .unwrap();
         if !controller_pause.is_zero() {
             let pause_started = Instant::now();
             std::thread::sleep(controller_pause);
@@ -431,6 +455,7 @@ impl Fixture {
             )
             .unwrap();
         }
+        writeln!(bootstrap_log, "{} keeper_spawn_requested", now()).unwrap();
         let keeper_spawn_started_ms = now();
         let keeper = keeper.spawn().unwrap();
         // Ownership is retained before any keeper identity or hello check.
@@ -447,6 +472,13 @@ impl Fixture {
             id: None,
             finished: false,
         };
+        writeln!(
+            bootstrap_log,
+            "{} keeper_spawned pid={}",
+            now(),
+            fixture.keeper.id()
+        )
+        .unwrap();
         drop(owner);
         drop(client);
         let k = Witness::open(fixture.keeper.id());
@@ -457,11 +489,20 @@ impl Fixture {
         );
         let keeper_record = k.record();
         let keeper_captured_ms = now();
+        writeln!(
+            bootstrap_log,
+            "{} keeper_identity_captured pid={}",
+            now(),
+            fixture.keeper.id()
+        )
+        .unwrap();
         fixture.send_wire(&hello);
+        writeln!(bootstrap_log, "{} hello_written", now()).unwrap();
         let ack = fixture.next();
         assert_eq!(ack["kind"], "keeper_client_hello_ack");
         assert_eq!(ack["protocol_version"], 1);
         assert_eq!(ack["attempt"], case);
+        writeln!(bootstrap_log, "{} hello_acknowledged", now()).unwrap();
         fs::write(
             fixture.root.join("external-processes.json"),
             serde_json::to_vec_pretty(&json!({"host_pid":std::process::id(),
