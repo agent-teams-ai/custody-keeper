@@ -194,6 +194,47 @@ struct Fixture {
     id: Option<String>,
     finished: bool,
 }
+fn rescue_original_child(child: &mut Child) -> Value {
+    let before = child.try_wait();
+    let signal_attempted = matches!(before, Ok(None));
+    let signal_error = if signal_attempted {
+        child.kill().err().map(|error| error.to_string())
+    } else {
+        None
+    };
+    let mut status = before.as_ref().ok().copied().flatten();
+    let mut wait_error = before.err().map(|error| error.to_string());
+    let until = Instant::now() + Duration::from_secs(3);
+    while status.is_none() && wait_error.is_none() && Instant::now() < until {
+        match child.try_wait() {
+            Ok(value) => status = value,
+            Err(error) => wait_error = Some(error.to_string()),
+        }
+        if status.is_none() && wait_error.is_none() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    json!({"original_pid":child.id(),"original_child_wait_observed":status.is_some(),
+        "code":status.and_then(|value| value.code()),"signal":status.and_then(|value| value.signal()),
+        "rescue_signal_attempted":signal_attempted,"signal_error":signal_error,"wait_error":wait_error,
+        "wait_deadline_reached":status.is_none() && wait_error.is_none(),"not_keeper_release":true})
+}
+struct ControllerBootstrap {
+    child: Option<Child>,
+    root: PathBuf,
+}
+impl Drop for ControllerBootstrap {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.child {
+            let report = rescue_original_child(child);
+            let _ = fs::write(
+                self.root.join("controller-bootstrap-failure.json"),
+                serde_json::to_vec_pretty(&report).unwrap(),
+            );
+            eprintln!("test_rescue controller_bootstrap={report}");
+        }
+    }
+}
 struct Recovery {
     root: PathBuf,
     child: Child,
@@ -309,6 +350,14 @@ impl Fixture {
         })
     }
     fn start_config(case: &str, mode: &str, configure: impl FnOnce(&Path, &mut Value)) -> Self {
+        Self::start_config_with_controller_pause(case, mode, Duration::ZERO, configure)
+    }
+    fn start_config_with_controller_pause(
+        case: &str,
+        mode: &str,
+        controller_pause: Duration,
+        configure: impl FnOnce(&Path, &mut Value),
+    ) -> Self {
         let root = PathBuf::from(
             std::env::var_os("NATIVE_KEEPER_EVIDENCE")
                 .expect("actual host fixture evidence path required"),
@@ -325,6 +374,7 @@ impl Fixture {
         configure(&root, &mut config);
         let path = root.join("config.json");
         fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+        let hello = client_hello(case, false, &path);
         let (owner, client) = UnixStream::pair().unwrap();
         let mut keeper = Command::new(env!("CARGO_BIN_EXE_custody-keeper-fixture"));
         keeper
@@ -337,7 +387,6 @@ impl Fixture {
             .stderr(File::create(root.join("keeper-stderr.log")).unwrap())
             .process_group(0);
         inherited(&mut keeper, &owner);
-        let keeper = keeper.spawn().unwrap();
         let mut controller = Command::new(env!("CARGO_BIN_EXE_custody-controller-fixture"));
         controller
             .args(["--control-fd", "3"])
@@ -347,37 +396,47 @@ impl Fixture {
             .stderr(File::create(root.join("controller-stderr.log")).unwrap())
             .process_group(0);
         inherited(&mut controller, &client);
-        let mut controller = controller.spawn().unwrap();
-        drop(owner);
-        drop(client);
+        // Complete the auxiliary process setup before starting the keeper's
+        // finite hello budget. This guard owns the original Child on failure.
+        let mut bootstrap = ControllerBootstrap {
+            child: Some(controller.spawn().unwrap()),
+            root: root.clone(),
+        };
+        let controller = bootstrap.child.as_mut().unwrap();
         let input = controller.stdin.take().unwrap();
         let output = controller.stdout.take().unwrap();
         bound(input.as_raw_fd());
         bound(output.as_raw_fd());
-        let k = Witness::open(keeper.id());
         let c = Witness::open(controller.id());
-        assert_eq!(proc_stat(k.pid).1, std::process::id());
         assert_eq!(proc_stat(c.pid).1, std::process::id());
         let host_namespace = fs::read_link("/proc/self/ns/pid").unwrap();
-        assert_eq!(
-            fs::read_link(format!("/proc/{}/ns/pid", k.pid)).unwrap(),
-            host_namespace
-        );
         assert_eq!(
             fs::read_link(format!("/proc/{}/ns/pid", c.pid)).unwrap(),
             host_namespace
         );
-        fs::write(
-            root.join("external-processes.json"),
-            serde_json::to_vec_pretty(
-                &json!({"host_pid":std::process::id(),"keeper":k.record(),"controller":c.record()}),
+        let controller_record = c.record();
+        let controller_captured_ms = now();
+        if !controller_pause.is_zero() {
+            let pause_started = Instant::now();
+            std::thread::sleep(controller_pause);
+            assert!(pause_started.elapsed() >= controller_pause);
+            assert!(controller.try_wait().unwrap().is_none());
+            assert_eq!(c.record(), controller_record);
+            fs::write(
+                root.join("controller-only-bootstrap.json"),
+                serde_json::to_vec_pretty(&json!({"controller":controller_record,
+                    "keeper_spawned":false,"pause_ms":controller_pause.as_millis(),
+                    "observed_pause_ms":pause_started.elapsed().as_millis()}))
+                .unwrap(),
             )
-            .unwrap(),
-        )
-        .unwrap();
+            .unwrap();
+        }
+        let keeper_spawn_started_ms = now();
+        let keeper = keeper.spawn().unwrap();
+        // Ownership is retained before any keeper identity or hello check.
         let mut fixture = Self {
             keeper,
-            controller,
+            controller: bootstrap.child.take().unwrap(),
             input,
             output,
             buffer: Vec::new(),
@@ -388,11 +447,29 @@ impl Fixture {
             id: None,
             finished: false,
         };
-        fixture.send_wire(&client_hello(case, false, &path));
+        drop(owner);
+        drop(client);
+        let k = Witness::open(fixture.keeper.id());
+        assert_eq!(proc_stat(k.pid).1, std::process::id());
+        assert_eq!(
+            fs::read_link(format!("/proc/{}/ns/pid", k.pid)).unwrap(),
+            host_namespace
+        );
+        let keeper_record = k.record();
+        let keeper_captured_ms = now();
+        fixture.send_wire(&hello);
         let ack = fixture.next();
         assert_eq!(ack["kind"], "keeper_client_hello_ack");
         assert_eq!(ack["protocol_version"], 1);
         assert_eq!(ack["attempt"], case);
+        fs::write(
+            fixture.root.join("external-processes.json"),
+            serde_json::to_vec_pretty(&json!({"host_pid":std::process::id(),
+                "keeper":keeper_record,"controller":controller_record,
+                "bootstrap":{"controller_captured_ms":controller_captured_ms,
+                    "keeper_spawn_started_ms":keeper_spawn_started_ms,"keeper_captured_ms":keeper_captured_ms,
+                    "hello_ack_observed_ms":now(),"native_hello_budget_ms":2000}})).unwrap(),
+        ).unwrap();
         fixture
     }
     fn send(&mut self, value: &Value) {
@@ -740,14 +817,18 @@ impl Drop for Fixture {
         if self.finished {
             return;
         }
-        let _ = self.controller.kill();
-        let _ = self.controller.wait();
+        let controller = rescue_original_child(&mut self.controller);
         let until = Instant::now() + Duration::from_secs(3);
         while self.keeper.try_wait().ok().flatten().is_none() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }
-        let _ = self.keeper.kill();
-        let _ = self.keeper.wait();
+        let keeper = rescue_original_child(&mut self.keeper);
+        let _ = fs::write(
+            self.root.join("original-process-rescue.json"),
+            serde_json::to_vec_pretty(&json!({"controller":controller,"keeper":keeper,
+                "not_keeper_release":true}))
+            .unwrap(),
+        );
         let original_id = self.id.clone().or_else(|| {
             let bytes = fs::read(self.root.join("created.json")).ok()?;
             let value: Value = serde_json::from_slice(&bytes).ok()?;

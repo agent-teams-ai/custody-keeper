@@ -245,11 +245,21 @@ fn assert_original(report: &Value, original: &Value) {
 #[test]
 fn c01_intent_ack_cutoff_and_original_record_refusals_precede_effects() {
     let mut events = Events::open("c01");
-    let mut replaced = fault_fixture(
+    let mut replaced = Fixture::start_config_with_controller_pause(
         "c01-held-prewrite-lock",
-        "create_intent",
-        "pause_before_replace",
+        "hold",
+        Duration::from_millis(2100),
+        |_, config| {
+            config["journal_fault"] =
+                json!({"point":"create_intent","action":"pause_before_replace"});
+        },
     );
+    let bootstrap = wait_json(
+        &replaced.root.join("controller-only-bootstrap.json"),
+        Duration::from_secs(1),
+    );
+    assert_eq!(bootstrap["keeper_spawned"], false);
+    assert!(bootstrap["observed_pause_ms"].as_u64().unwrap() >= 2100);
     assert_eq!(gate(&replaced)["replacement_completed"], false);
     let lock = replaced.root.join("attempt-state/owner.lock");
     let saved = replaced.root.join("attempt-state/retained-original.lock");

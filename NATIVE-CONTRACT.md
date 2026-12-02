@@ -404,7 +404,7 @@ The completed source candidate was counted separately on 2026-12-02, retaining
 those original estimates: 0 production LOC; 711 TypeScript lines in the TEST
 contract/client, 463 in the external consumer and 303 in independent boundary
 tests, plus 187 in qualification tooling (1,664 total). The native Rust change
-adds 597 lines and removes 15, including the independent literal-wire controls
+adds 713 lines and removes 40, including the independent literal-wire controls
 and config-file/FIFO refusal. These are physical source-line counts, including
 comments and blank lines; generated files, locks and documentation are excluded.
 The increase over the estimate was reviewed with the original-attempt,
@@ -424,6 +424,13 @@ configuration bytes that native parsed; no second pathname read may supply that 
 loader opens a nonblocking, no-follow descriptor and requires an actual regular
 file before its bounded read; an original FIFO input is independently refused.
 The next command is a closed versioned envelope.
+
+The independent Rust harness prepares and records its controller before spawning
+the keeper, captures the keeper's original process identity before hello, and
+persists those captured facts after ACK. Its first `c01` case deliberately pauses
+controller setup for 2.1 seconds while no keeper exists; the native hello budget
+remains two seconds. Original Child guards retain failed bootstrap wait/error
+facts. Missing process identity still fails the test and never implies release.
 
 A native failed or incomplete ACK write prevents allocation. **A consumer that
 did not receive the complete ACK cannot infer that no allocation happened**:
