@@ -74,7 +74,7 @@ original wait, group absence and stream closure within its budget, init emits
 `cleanup_debt: true` and exits 2. The outer keeper remains responsible for that
 holder; process exit or a transport failure cannot mint a successful release.
 
-## Six native cases and one transport unit case
+## Six native cases and two focused unit cases
 
 The client uses literal JSON instead of importing the owner's request DTOs.
 It independently checks actual PPid, executable, process birth and descriptors,
@@ -96,6 +96,14 @@ Tini, or cleanup success. The negative `a06` case uses a separately logged pidfd
 TEST rescue **after** original init/Tini exit; the debt report remains unchanged.
 Failure cleanup follows that same original-owner-first order and cannot turn a
 failed assertion into PASS.
+
+The keeper capture regression runs an actual short-lived process that emits
+literal stdout and stderr. Both original pipe EOFs and exit 0 must arrive within
+the unchanged bound. `Command` must release its configured child pipe ends after
+spawn; holding those parent-side copies caused the
+[first host campaign](https://github.com/agent-teams-ai/custody-keeper/actions/runs/46804630634/attempts/1)
+to fail before container creation. That original failure remains retained; the
+local regression does not replace the corrected source's Docker qualification.
 
 ## Additive host keeper carrier TEST — candidate
 
@@ -184,9 +192,10 @@ Host cases use that same image/profile with interactive stdin and the explicit
 init entrypoint. Their binaries, original identities, independent observations
 and negative reports are retained under `evidence/init/keeper/` in the existing
 init artifact. The runner requires both the six-case and three-case summaries
-with zero skips. No extra unfiltered job or selector is introduced: the current
-trusted-base selector already treats `init-fixture/**` and this runner as affected
-inputs. Workflow execution and remotely required enforcement remain separate.
+with zero skips. No extra unfiltered job or selector is introduced. The existing
+selector's input map covers `init-fixture/**` and this runner; the current
+bootstrap PR conservatively runs FULL because its actual base has no selector.
+Workflow execution and remotely required enforcement remain separate.
 
 The additive workflow retains the original Guardian job. For PRs, only the exact
 base revision's selector may skip init; first adoption without that selector runs

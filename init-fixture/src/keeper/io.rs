@@ -127,7 +127,7 @@ pub struct ChildIo {
 }
 
 impl ChildIo {
-    pub fn spawn(command: &mut Command) -> io::Result<Self> {
+    pub fn spawn(mut command: Command) -> io::Result<Self> {
         let (input, child_input, _) = unix::prepared_pipe(false)?;
         let (output, child_output, _) = unix::prepared_pipe(true)?;
         let (error, child_error, _) = unix::prepared_pipe(true)?;
@@ -137,6 +137,10 @@ impl ChildIo {
             .stderr(Stdio::from(child_error))
             .process_group(0)
             .spawn()?;
+        // Command owns its configured Stdio files even after spawn. Drop it
+        // here, before any parent read/wait loop, so only the actual child can
+        // keep these pipe ends open. Retaining Command would suppress real EOF.
+        drop(command);
         Ok(Self {
             child,
             input: Some(input),
@@ -176,10 +180,7 @@ impl Drop for ChildIo {
     }
 }
 
-pub fn capture(
-    command: &mut Command,
-    timeout: Duration,
-) -> io::Result<(ExitStatus, Vec<u8>, Vec<u8>)> {
+pub fn capture(command: Command, timeout: Duration) -> io::Result<(ExitStatus, Vec<u8>, Vec<u8>)> {
     let mut child = ChildIo::spawn(command)?;
     child.input.take();
     let mut out = Vec::new();
@@ -222,5 +223,25 @@ pub fn capture(
             ));
         }
         std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::capture;
+    use std::process::Command;
+    use std::time::Duration;
+
+    #[test]
+    fn real_child_exit_and_both_pipe_eof_finish_capture() {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", "printf 'literal-stdout'; printf 'literal-stderr' >&2"])
+            .env_clear();
+        let (status, output, error) = capture(command, Duration::from_millis(500))
+            .expect("the original short-lived child and both actual pipe EOFs must complete");
+        assert_eq!(status.code(), Some(0));
+        assert_eq!(output, b"literal-stdout");
+        assert_eq!(error, b"literal-stderr");
     }
 }

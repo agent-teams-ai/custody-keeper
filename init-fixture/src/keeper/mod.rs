@@ -462,7 +462,7 @@ pub fn run() -> stdio::Result<()> {
         binding = Some(docker.bind(&inspected, &id, &config.image)?);
         // Docker CLI v28's start -ai establishes attach before ContainerStart.
         // No signal forwarding is invoked by this owner: stdin EOF comes first.
-        backend = Some(ChildIo::spawn(&mut docker.command(&[
+        backend = Some(ChildIo::spawn(docker.command(&[
             "start",
             "--attach",
             "--interactive",
