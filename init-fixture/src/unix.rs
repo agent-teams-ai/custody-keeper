@@ -109,7 +109,9 @@ pub fn take_control(fd: RawFd) -> io::Result<UnixStream> {
         )
     })?;
     if actual <= 0 || actual > requested * 2 {
-        return Err(io::Error::other("control send buffer setting not established"));
+        return Err(io::Error::other(
+            "control send buffer setting not established",
+        ));
     }
     Ok(stream)
 }
