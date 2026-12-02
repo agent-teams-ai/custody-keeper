@@ -1,0 +1,307 @@
+name: Native Guardian Fixture
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-fixture-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  init-selection:
+    name: Select init TEST inputs from trusted base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.select.outputs.run }}
+    steps:
+      - name: Checkout complete source graph
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Use exact base selector or require the full lane
+        id: select
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+          pr = event.get('pull_request')
+          decision = {'run': True, 'reason': 'main_or_dispatch_full'}
+          if pr:
+              base, head = pr['base']['sha'], pr['head']['sha']
+              if not all(re.fullmatch(r'[0-9a-f]{40}', rev) for rev in (base, head)):
+                  raise SystemExit('invalid exact PR revisions')
+              trusted = subprocess.run(['git', 'show', base + ':scripts/select-init-inputs.py'], capture_output=True)
+              if trusted.returncode:
+                  decision = {'run': True, 'reason': 'trusted_base_selector_absent_or_unavailable', 'base': base, 'head': head}
+              else:
+                  selector = pathlib.Path(os.environ['RUNNER_TEMP']) / 'trusted-init-selector.py'
+                  selector.write_bytes(trusted.stdout)
+                  decision = json.loads(subprocess.check_output(['python3', str(selector), base, head]))
+          if type(decision.get('run')) is not bool:
+              raise SystemExit('selector omitted its exact boolean decision')
+          decision.update({
+              'event': os.environ['GITHUB_EVENT_NAME'],
+              'checkout_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+              'checkout_tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], text=True).strip(),
+          })
+          if pr:
+              decision.update({'base': base, 'head': head})
+              parents = subprocess.check_output(['git', 'rev-list', '--parents', '-n', '1', 'HEAD'], text=True).split()[1:]
+              decision['checkout_parents'] = parents
+              if decision['checkout_sha'] != head and parents != [base, head]:
+                  decision.update({'run': True, 'reason': 'checkout_subject_mismatch_full'})
+          pathlib.Path('evidence/init-selection.json').write_text(json.dumps(decision, indent=2) + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('run=' + str(decision['run']).lower() + '\n')
+          print(json.dumps(decision, sort_keys=True))
+          PY
+      - name: Retain complete selection evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: init-selection-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/init-selection.json
+          if-no-files-found: error
+          retention-days: 30
+
+  init-fixture:
+    name: Six native init TEST cases under container Tini
+    needs: init-selection
+    if: ${{ needs.init-selection.outputs.run == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+      RUST_BACKTRACE: '1'
+    steps:
+      - name: Checkout actual source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Record source and select exact retained Rust
+        id: tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/init
+          test "$(sed -nE 's/^channel = "([^"]+)"$/\1/p' fixture-oracle/rust-toolchain.toml)" = '1.97.1'
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+          {
+            git rev-parse HEAD
+            git rev-parse HEAD^{tree}
+            printf 'run_id=%s\nrun_attempt=%s\njob=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB"
+            printf 'event=%s\nref=%s\ngithub_sha=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_SHA"
+            printf 'runner_os=%s\nrunner_arch=%s\nimage_version=%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageVersion:-unavailable}"
+            rustc +1.97.1 --version --verbose
+            cargo +1.97.1 --version
+            uname -a
+            sha256sum init-fixture/Cargo.lock fixture-oracle/Cargo.lock fixture-oracle/rust-toolchain.toml
+          } | tee evidence/init/identity.txt
+          git ls-files -z | xargs -0 sha256sum > evidence/init/source-sha256.txt
+      - name: Check init formatting and typed native source
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.97.1 fmt --manifest-path init-fixture/Cargo.toml --all -- --check 2>&1 | tee evidence/init/format.log
+          cargo +1.97.1 clippy --locked --manifest-path init-fixture/Cargo.toml --all-targets -- -D warnings 2>&1 | tee evidence/init/clippy.log
+          cargo +1.97.1 test --locked --manifest-path init-fixture/Cargo.toml --bins 2>&1 | tee evidence/init/short-write-test.log
+      - name: Select exact development-consumer Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: '24.22.3'
+      - name: Select exact development-consumer pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4
+        with:
+          version: '11.25.0'
+          run_install: false
+      - name: Install and strictly check the packed development consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v24.22.3'
+          test "$(pnpm --version)" = '11.25.0'
+          {
+            node --version
+            pnpm --version
+            pnpm --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+            pnpm --dir client-fixture check
+          } 2>&1 | tee evidence/init/client-tooling.log
+      - name: Execute actual bounded Docker and Tini profile
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/run-init-container.sh 2>&1 | tee evidence/init/container-qualification.log
+      - name: Retain original init qualification evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-init-fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/init/
+          if-no-files-found: error
+          retention-days: 30
+
+  linux-fixture:
+    name: Ubuntu 24.04 native development fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: never
+      RUST_BACKTRACE: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: fixture-oracle
+    steps:
+      - name: Checkout actual source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Retain actual source and runner identity
+        run: |
+          set -euo pipefail
+          mkdir -p ../evidence
+          native_fixture_debt_root="$RUNNER_TEMP/custody-fixture-debt-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 0700 "$native_fixture_debt_root"
+          printf 'NATIVE_FIXTURE_DEBT_ROOT=%s\n' "$native_fixture_debt_root" >> "$GITHUB_ENV"
+          {
+            git rev-parse HEAD
+            git rev-parse HEAD^{tree}
+            git status --porcelain=v1
+            printf 'run_id=%s\nrun_attempt=%s\njob=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB"
+            printf 'repository=%s\nref=%s\nevent=%s\n' "$GITHUB_REPOSITORY" "$GITHUB_REF" "$GITHUB_EVENT_NAME"
+            printf 'runner_os=%s\nrunner_arch=%s\nimage_os=%s\nimage_version=%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unavailable}" "${ImageVersion:-unavailable}"
+            uname -a
+            cat /etc/os-release
+            sha256sum Cargo.lock rust-toolchain.toml ../.github/workflows/native-fixture.yml
+          } | tee ../evidence/identity.txt
+          git -C .. ls-files -z | (cd .. && xargs -0 sha256sum) > ../evidence/source-sha256.txt
+
+      - name: Install and verify the retained Rust toolchain
+        id: rust_tools
+        run: |
+          set -euo pipefail
+          toolchain="$(sed -nE 's/^channel = "([^"]+)"$/\1/p' rust-toolchain.toml)"
+          test "$toolchain" = '1.97.1'
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt --component clippy
+          active="$(rustup show active-toolchain | sed -n '1s/ .*//p')"
+          case "$active" in
+            "$toolchain"|"$toolchain"-*) ;;
+            *) printf 'Unexpected active Rust toolchain: %s\n' "$active" >&2; exit 1 ;;
+          esac
+          {
+            rustc --version --verbose
+            cargo --version
+            rustfmt --version
+            cargo clippy --version
+          } | tee ../evidence/toolchain.txt
+
+      - name: Export bounded offline development tools
+        id: offline_tools
+        run: |
+          set -euo pipefail
+          python3 ../scripts/export-offline-tooling.py 2>&1 | tee ../evidence/offline-tooling.log
+
+      - name: Retain offline development tools even when a native gate fails
+        if: ${{ always() && steps.offline_tools.outputs.ready == 'true' }}
+        id: offline_upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-offline-tooling-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.offline_tools.outputs.directory }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check 2>&1 | tee ../evidence/format.log
+
+      - name: Check the used native crates
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo clippy --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --all-targets -- -D warnings 2>&1 | tee ../evidence/clippy.log
+
+      - name: Run original library and binary tests
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --lib --bins 2>&1 | tee ../evidence/library-tests.log
+
+      - name: Run original Guardian process regression cases
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p execution-guardian --test guardian_evidence -- --test-threads=1 2>&1 | tee ../evidence/guardian-tests.log
+
+      - name: Run the negotiated real-process acceptance
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p execution-guardian --test negotiated_fixture -- --test-threads=1 --nocapture 2>&1 | tee ../evidence/negotiated-tests.log
+          sha256sum target/debug/negotiated-guardian-fixture target/debug/fixture-child > ../evidence/binaries-sha256.txt
+          test -z "$(git status --porcelain=v1 --untracked-files=no)"
+
+      - name: Retain unresolved state from this job's synthetic fixture root
+        if: always()
+        run: |
+          set -euo pipefail
+          if test -d "$NATIVE_FIXTURE_DEBT_ROOT"; then
+            test -z "$(find "$NATIVE_FIXTURE_DEBT_ROOT" -type l -print -quit)"
+            test -z "$(find "$NATIVE_FIXTURE_DEBT_ROOT" ! -type d ! -type f -print -quit)"
+            bytes="$(du -sb "$NATIVE_FIXTURE_DEBT_ROOT" | cut -f1)"
+            test "$bytes" -le 16777216
+            mkdir -p ../evidence
+            cp -a -- "$NATIVE_FIXTURE_DEBT_ROOT" ../evidence/unresolved-native-state
+          fi
+
+      - name: Retain original qualification evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  native-fixture-gate:
+    name: Native development fixture gate
+    if: always()
+    needs: [init-selection, init-fixture, linux-fixture]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      NATIVE_FIXTURE_NEEDS: ${{ toJSON(needs) }}
+    steps:
+      - name: Reject absent, failed, cancelled or unexpectedly skipped work
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          needs = json.loads(os.environ['NATIVE_FIXTURE_NEEDS'])
+          if needs['linux-fixture']['result'] != 'success' or needs['init-selection']['result'] != 'success':
+              raise SystemExit('original Guardian gates or trusted selection did not pass')
+          selected = needs['init-selection']['outputs'].get('run')
+          if selected not in ('true', 'false'):
+              raise SystemExit('missing init selection')
+          expected = 'success' if selected == 'true' else 'skipped'
+          if needs['init-fixture']['result'] != expected:
+              raise SystemExit('selected init gate did not pass, or unselected lane ran unexpectedly')
+          print('Original Guardian and selected native-init TEST gates passed')
+          PY

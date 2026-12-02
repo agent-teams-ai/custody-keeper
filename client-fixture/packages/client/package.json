@@ -1,0 +1,11 @@
+{
+  "name": "@custody-fixture/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "dependencies": { "@custody-fixture/contract": "workspace:*" },
+  "scripts": { "build": "tsc --project tsconfig.json" }
+}

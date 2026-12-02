@@ -1,0 +1,272 @@
+{
+  "schema": "native-custody-oracle-origin/v1",
+  "sourceRepository": "agent-teams-ai/agent-runtime",
+  "sourceCommit": "1490d08913e9be09e9fd161e033d705c8fd0652c",
+  "purpose": "Historical development fixture oracle; not the production keeper/init baseline. Native-owned wrapper code is inventoried separately.",
+  "files": [
+    {
+      "sourcePath": "LICENSE",
+      "candidatePath": "LICENSE",
+      "gitBlob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/Cargo.lock",
+      "candidatePath": "fixture-oracle/Cargo.lock",
+      "gitBlob": "b5a940d61c4971a9aeffe8c62b8e5a25970d09cd",
+      "sha256": "4454d8a95dc70aa37b8d9567b58aa2ab388e47efeea9397aeed734022fee9af7",
+      "bytes": 10561,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/Cargo.toml",
+      "candidatePath": "fixture-oracle/Cargo.toml",
+      "gitBlob": "fd6a175d9f490df625a5b7a329b756d74ce7ca55",
+      "sha256": "cd69dade5bf603d2158e14f57a59d1b1b7df92151f4a2a50dbeb680bc775263b",
+      "bytes": 641,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/README.md",
+      "candidatePath": "fixture-oracle/README.md",
+      "gitBlob": "b65ddf6c5e22cdcdf42e50149c15caa75249ea71",
+      "sha256": "019faa347061dcb72925fc3fb819b53f1729686b3aaa2f8c0618bf3131a57ed4",
+      "bytes": 12763,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/atomic-state-file/Cargo.toml",
+      "candidatePath": "fixture-oracle/crates/atomic-state-file/Cargo.toml",
+      "gitBlob": "45e34fc836f4b0f04ebcac0b0efa9c0299802569",
+      "sha256": "b421c7ab1a2ab4c9fee908e9a44099ab3bb05e426e284d1dfa710e95987b9be1",
+      "bytes": 255,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/atomic-state-file/src/lib.rs",
+      "candidatePath": "fixture-oracle/crates/atomic-state-file/src/lib.rs",
+      "gitBlob": "0987aa4c69991d3e3635bcd63542ab55b9d66da0",
+      "sha256": "f9d7a5f78558fae4c2b7f04cced209d30e3075c7cad55fcb622ad440b6ab2d04",
+      "bytes": 4193,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/Cargo.toml",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/Cargo.toml",
+      "gitBlob": "6a854ecb602eda74c7cc922ab24c2cb6e86294c3",
+      "sha256": "ad793f4d1a6476bf4dc58b3f5de8aa56614e643af449c4a532ed89be56dacfee",
+      "bytes": 209,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/src/bin/protocol-compat-server.rs",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/src/bin/protocol-compat-server.rs",
+      "gitBlob": "bc23d42539bb9c323c07d05e6c02f1c55f730948",
+      "sha256": "eb9b8095dc1856e4ab5863c5418bf7e8a0e2ea65e1d7d83fb21932412c9533a3",
+      "bytes": 3275,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/src/lib.rs",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/src/lib.rs",
+      "gitBlob": "4639fcdf0ac76d0b474ba20418307fbade30cea5",
+      "sha256": "e6533ca38071a224b87c9bee29402eef8acf48077442b3d4d6ef9e78987ad3d3",
+      "bytes": 64388,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v1-client-hello.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v1-client-hello.json",
+      "gitBlob": "8839da305105e391240ad068950dfa1f8949a23a",
+      "sha256": "0e77fadf7f5f2a0f02a712f1a727e6f76290654c4baf52cf2e550a63a13cd06a",
+      "bytes": 82,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v1-server-hello-ack.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v1-server-hello-ack.json",
+      "gitBlob": "34c7c404c7cf32bc64df630aff2b912d95bedee0",
+      "sha256": "1946437eb9eabc6674c2136257444e97c5f7a37d3d6a019243659bafbbf32d60",
+      "bytes": 82,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v1-spawn-response.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v1-spawn-response.json",
+      "gitBlob": "bb21b5ba6ec0d8ee6993a0bd858d0205d5bec8ff",
+      "sha256": "0cac74c2f54778d97e3c9176cc3b9648b34330ba71c780024f77c4c863968ec4",
+      "bytes": 128,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v1-spawn.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v1-spawn.json",
+      "gitBlob": "4fa8b071016a689e2f0ae59e059e06a44562627d",
+      "sha256": "d85b5cff1148a4c873e92ec4daf3a2a5830d2f620ca89732686aac555704d606",
+      "bytes": 150,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v2-advance-fence.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v2-advance-fence.json",
+      "gitBlob": "07b6d9fe4650297d69cc261fa9d1c443b140dbff",
+      "sha256": "7f4d5f22b90bd6adff19ccc517bebeb4daef185c2c5245bb70b5810211ae3fa2",
+      "bytes": 176,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v2-client-hello.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v2-client-hello.json",
+      "gitBlob": "1c31dc200f24f7c75c3b7932148936bb02c73584",
+      "sha256": "3319f1f470c93e2ee1384a8de7eae7540509c5bff7e17301190290dbcb9642b8",
+      "bytes": 84,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v2-server-hello-ack.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v2-server-hello-ack.json",
+      "gitBlob": "104ea6ce1b847351e0d3c9dd833111af3381bff8",
+      "sha256": "23ceb60c4740b3165d13ea95345b65322e4ee0b2deb868d4716cd1c521ab58bc",
+      "bytes": 125,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v2-spawn-response.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v2-spawn-response.json",
+      "gitBlob": "60d5728cf6577d1124b73ab972f9e593386eea7a",
+      "sha256": "5020e80710f621753006df91c9d4f7eb77d0c10343b8ec5c2618bbc0e263646f",
+      "bytes": 157,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/boundary-protocol/tests/fixtures/v2-spawn.json",
+      "candidatePath": "fixture-oracle/crates/boundary-protocol/tests/fixtures/v2-spawn.json",
+      "gitBlob": "ae91a78b5ee20f6e27c26db0c448130fcf5d4f36",
+      "sha256": "34fe1aa7d53c71093d78280b52f97a869b0e4bfbd4b41790bab13d59fa4e8c74",
+      "bytes": 172,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/Cargo.toml",
+      "candidatePath": "fixture-oracle/crates/guardian/Cargo.toml",
+      "gitBlob": "88d55962e15ee28886e66eb91f432c81107c541f",
+      "sha256": "61c649372905a8c05f2620f4594e70a39e533239783047cfa5c604c749474faf",
+      "bytes": 566,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/src/bin/fixture-child.rs",
+      "candidatePath": "fixture-oracle/crates/guardian/src/bin/fixture-child.rs",
+      "gitBlob": "fe7de2ad294af052c06d694d6b6364d2a8968a45",
+      "sha256": "d52cc736898e094b26cb80d2e94af800c6b8e05fdc61eb606494ad8b96d1fe9f",
+      "bytes": 4472,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/src/bin/fixture-setsid-escape.rs",
+      "candidatePath": "fixture-oracle/crates/guardian/src/bin/fixture-setsid-escape.rs",
+      "gitBlob": "0f9f801ab582e9da26af2ef6af02574578e03477",
+      "sha256": "8df39dcd2e9cbe57c58bd59240e55003d5b83178667dc7e59a067f9a473cd777",
+      "bytes": 10208,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/src/bin/spike-guardian.rs",
+      "candidatePath": "fixture-oracle/crates/guardian/src/bin/spike-guardian.rs",
+      "gitBlob": "0b2821e23f2bfc65a24b5ca45fc1ef639b227641",
+      "sha256": "4bc732e4f1af50a1bb06c718de3a9af8bfca645e6366e14aa461b50ecf583158",
+      "bytes": 2638,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/src/lib.rs",
+      "candidatePath": "fixture-oracle/crates/guardian/src/lib.rs",
+      "gitBlob": "b4611edbd4a6ed231cbe6e478011a1a98cbd99d3",
+      "sha256": "56969e9fc07fac6e345ac7326a5bf74910e9ea7927e6a9b8a6c3bfa82697cc8b",
+      "bytes": 90055,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/src/unix_containment.rs",
+      "candidatePath": "fixture-oracle/crates/guardian/src/unix_containment.rs",
+      "gitBlob": "458e4b9ec89c8467361e14fed369ca1e6104e211",
+      "sha256": "ed983b9907379afce935d4e3026bec25d973f4d5c0b13749bc83af89c02ddb08",
+      "bytes": 26647,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/tests/guardian_evidence.rs",
+      "candidatePath": "fixture-oracle/crates/guardian/tests/guardian_evidence.rs",
+      "gitBlob": "38eba76d0fb9f84b1b1be7fc8789be4408301971",
+      "sha256": "193362fb4ced5eec27213de6074ff788cdd32d5939c7ac71dab76313afb80750",
+      "bytes": 39045,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/guardian/tests/unix_containment_evidence.rs",
+      "candidatePath": "fixture-oracle/crates/guardian/tests/unix_containment_evidence.rs",
+      "gitBlob": "d2dd2d5d1dc229e9a19de54782d03713541e286a",
+      "sha256": "ec97a212619464e6b356bca34ae2a23f06bddd49a54512a7ba3df230f636a5ac",
+      "bytes": 26695,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/supervisor/Cargo.toml",
+      "candidatePath": "fixture-oracle/crates/supervisor/Cargo.toml",
+      "gitBlob": "58233a73426dbfe89577e969dae16928d83763fd",
+      "sha256": "7966557f749aa8127319688e2bb5ae2cea78ffe4549ccf769ed85d822b222f8c",
+      "bytes": 442,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/supervisor/src/bin/supervisor-driver.rs",
+      "candidatePath": "fixture-oracle/crates/supervisor/src/bin/supervisor-driver.rs",
+      "gitBlob": "f47ca322e5c515557eb2f31c492dfc3d483be5e6",
+      "sha256": "6f32952f01b0c6508e2b3826aa1e33afbf879ea6926ad7682f96aa7c0e1bd4fd",
+      "bytes": 2795,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/supervisor/src/bin/synthetic_host.rs",
+      "candidatePath": "fixture-oracle/crates/supervisor/src/bin/synthetic_host.rs",
+      "gitBlob": "c6dae41e87fbb258127a89f2a8f2ed90ae1f1b36",
+      "sha256": "4c15c985c184ffe575fad40485d36587bb858837b6cb96acdd40983489a37ccd",
+      "bytes": 5198,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/supervisor/src/lib.rs",
+      "candidatePath": "fixture-oracle/crates/supervisor/src/lib.rs",
+      "gitBlob": "855fcc40dc93acc659eb3dd0c597656557baff3d",
+      "sha256": "48fa1915c8680bf4bb1952511daa195fa588938edc2cc5a1f8d53582365bf3f0",
+      "bytes": 50814,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/supervisor/tests/supervisor_evidence.rs",
+      "candidatePath": "fixture-oracle/crates/supervisor/tests/supervisor_evidence.rs",
+      "gitBlob": "72a3d4b3fe49dd22aee71bdbcd2dfb4e93f1e775",
+      "sha256": "558d2f3b86582190ea43bd31982f0c83a9153e134132d27344d811df4c9b51c6",
+      "bytes": 11237,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/crates/supervisor/tests/supervisor_host_evidence.rs",
+      "candidatePath": "fixture-oracle/crates/supervisor/tests/supervisor_host_evidence.rs",
+      "gitBlob": "75f27ba73e834d09cabf36b5413fdff36ddd5286",
+      "sha256": "e791768d5db25840ee9a47727c74be0bfacd22f16222785b3b61e2decc01cccd",
+      "bytes": 21333,
+      "change": "unchanged historical oracle"
+    },
+    {
+      "sourcePath": "experiments/rust-system-boundaries/rust-toolchain.toml",
+      "candidatePath": "fixture-oracle/rust-toolchain.toml",
+      "gitBlob": "3caff2a7c8054117b0c69401d38fbb47ba2241a2",
+      "sha256": "8e390d6a0838315f972690f46ef8bae8b7ecc9ee6c1ed70140ef852869c2482e",
+      "bytes": 86,
+      "change": "unchanged historical oracle"
+    }
+  ]
+}
