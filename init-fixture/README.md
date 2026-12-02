@@ -39,9 +39,16 @@ or a second launcher.
 | OS pipes | Each is configured and verified at 4096 bytes before spawn |
 | Output | At most 8 KiB per stream is selected for control delivery; remaining kernel pipe bytes can be discarded only during cleanup |
 | Control queue | At most 16 KiB retained serialized frames, including already written prefixes of incomplete frames |
-| Control socket | Requested 4096-byte send/receive buffers; actual values must be positive and at most Linux's doubled 8192-byte bound |
+| Control socket | `SO_SNDBUF` requests 4096 bytes; positive readback must be at most Linux's doubled 8192-byte setting, which includes accounting overhead. No kernel receive-capacity bound is claimed. |
 | Lifetime | One monotonic acceptance instant; selected 100–5000 ms lifetime; at most two seconds to launch |
 | Stop | Close original stdin first, attempt TERM after 100 ms, KILL after 200 ms; selected cleanup budget 20–1000 ms |
+
+Linux [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) specifies that
+`SO_RCVBUF` has no effect for AF_UNIX. Its successful set/get cannot prove bounded
+reception, so init configures only its effective send setting. The frame, retained
+input and control queue limits above bound userspace data; they do not set the
+peer's kernel send buffer or claim a total socket-memory ceiling. The next
+host-to-container transport must qualify its own sender/backpressure behavior.
 
 `pipe_written_bytes` means bytes accepted by the original kernel pipe. It does
 not mean child consumption, provider acceptance or an external effect. Input

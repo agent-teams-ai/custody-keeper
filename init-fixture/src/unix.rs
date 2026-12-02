@@ -84,31 +84,32 @@ pub fn take_control(fd: RawFd) -> io::Result<UnixStream> {
     stream.peer_addr()?;
     result(unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) })?;
     stream.set_nonblocking(true)?;
-    let bound = 4096_i32;
-    for option in [libc::SO_SNDBUF, libc::SO_RCVBUF] {
-        result(unsafe {
-            libc::setsockopt(
-                fd,
-                libc::SOL_SOCKET,
-                option,
-                std::ptr::from_ref(&bound).cast(),
-                std::mem::size_of_val(&bound) as libc::socklen_t,
-            )
-        })?;
-        let mut actual = 0_i32;
-        let mut size = std::mem::size_of_val(&actual) as libc::socklen_t;
-        result(unsafe {
-            libc::getsockopt(
-                fd,
-                libc::SOL_SOCKET,
-                option,
-                std::ptr::from_mut(&mut actual).cast(),
-                &mut size,
-            )
-        })?;
-        if actual <= 0 || actual > bound * 2 {
-            return Err(io::Error::other("socket buffer bound not established"));
-        }
+    // AF_UNIX applies SO_SNDBUF, but SO_RCVBUF does not constrain reception.
+    // Incoming userspace data is bounded by the frame/input limits; this setting
+    // constrains our send side and makes no claim about the peer's send buffer.
+    let requested = 4096_i32;
+    result(unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_SNDBUF,
+            std::ptr::from_ref(&requested).cast(),
+            std::mem::size_of_val(&requested) as libc::socklen_t,
+        )
+    })?;
+    let mut actual = 0_i32;
+    let mut size = std::mem::size_of_val(&actual) as libc::socklen_t;
+    result(unsafe {
+        libc::getsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_SNDBUF,
+            std::ptr::from_mut(&mut actual).cast(),
+            &mut size,
+        )
+    })?;
+    if actual <= 0 || actual > requested * 2 {
+        return Err(io::Error::other("control send buffer setting not established"));
     }
     Ok(stream)
 }

@@ -8,9 +8,9 @@ accepted merely by this document or by a successful fixture run.
 ## Canonical authority
 
 The source is Agent Runtime's
-[NATIVE-INTEGRATION contract](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/architecture/agent-runtime-architecture-program-plan.md#native-team-coordination-contract-native-integration),
+[NATIVE-INTEGRATION contract](https://github.com/agent-teams-ai/agent-runtime/blob/be8a55df3f5cf177a08fe7e2c5492c957872cbaf/docs/architecture/agent-runtime-architecture-program-plan.md#native-team-coordination-contract-native-integration),
 Git blob `c5f98d7bb9998d1a9a535bc2d83395a382d9afcd`, and its
-[Rust custody continuation](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/architecture/rust-custody-migration-follow-up.md).
+[Rust custody continuation](https://github.com/agent-teams-ai/agent-runtime/blob/be8a55df3f5cf177a08fe7e2c5492c957872cbaf/docs/architecture/rust-custody-migration-follow-up.md).
 The source treats `custody-keeper` and `custody-init` as working first-party
 repository names. Actual repository IDs, revisions, client packages, binaries,
 images and signed/provenance-bearing artifacts must be recorded after delivery;
@@ -18,7 +18,7 @@ they are not invented in this draft.
 
 The retained Rust experiment is eligible for audit and selective reuse. Its
 technical feasibility evidence does not qualify the native product. The proposed
-[Rust production gates](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/spikes/rust-system-boundaries-production-gates.md)
+[Rust production gates](https://github.com/agent-teams-ai/agent-runtime/blob/be8a55df3f5cf177a08fe7e2c5492c957872cbaf/docs/spikes/rust-system-boundaries-production-gates.md)
 provide useful exact-target evidence criteria, not already accepted production
 results. The retained Guardian fixture covers negotiation before an owner opens.
 The additive [init TEST slice](init-fixture/README.md) implements the bounded
@@ -38,7 +38,7 @@ from production API, repository and consumer acceptance.
 Dependency direction remains Runtime consumer adapter → native client/keeper API
 → init. The ordinary Runtime dependencies remain `operationStore`, `security`,
 `providerAccess`, `workspace`, `artifacts`, `process`, and `provider`, declared in
-[`ordinary-ports.ts`](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/packages/contexts/agent-execution/src/features/contained-agent-turn/application/ordinary-ports.ts).
+[`ordinary-ports.ts`](https://github.com/agent-teams-ai/agent-runtime/blob/be8a55df3f5cf177a08fe7e2c5492c957872cbaf/packages/contexts/agent-execution/src/features/contained-agent-turn/application/ordinary-ports.ts).
 There is no eighth port or generic RPC service bag in this preparation.
 
 ## Requirements before production API/codec freeze
@@ -123,8 +123,82 @@ The init acceptance must execute real processes and establish at least:
 Keeper then owns Docker intent-before-effect, original returned container/resource
 identity, unknown-create reconciliation, init transport, bounded deadlines,
 cleanup-only crash recovery and owned broker lifecycle as one coherent custody
-path. The image digest, Docker profile, native artifacts and journal compatibility
+path. The production image digest, Docker profile, native artifacts and journal compatibility
 must be actual delivery inputs. They are presently unbound, not silently selected.
+
+### Retained init TEST qualification
+
+At [`e696ac43fdb99ae42e99d2c5a08148ffd1a150dc`](https://github.com/agent-teams-ai/custody-keeper/commit/e696ac43fdb99ae42e99d2c5a08148ffd1a150dc),
+[original run 46787294872/1](https://github.com/agent-teams-ai/custody-keeper/actions/runs/46787294872/attempts/1)
+passed all four jobs and 43 tests: 36 retained workspace/Guardian, one short-write
+unit and six real Docker/init cases. The
+[original init artifact 15559902250](https://github.com/agent-teams-ai/custody-keeper/actions/runs/46787294872/artifacts/15559902250)
+matched the provider ZIP SHA-256
+`fa6a3c2ce978625a94191deddb440c0ab914c0fe62ca40361d893fe5d0eaabaf`;
+ZIP CRC, 56 source-file hashes, actual binary/image/container/profile identities,
+exit 0 and owned container removal were checked. This qualifies that source's
+declared in-container TEST scope. Host keeper transport, production tuple and
+repository bootstrap remain open.
+
+## Next keeper TEST slice — planned, not qualified
+
+Keep this continuation in the native owner: one host-side Rust keeper, one
+disposable container and the existing synthetic workload. Preserve the Guardian
+and init cases. No production transport, client/image tuple, Runtime adapter or
+new execution profile is selected by this plan.
+
+The current [image entrypoint](init-fixture/Dockerfile) is Tini → test runner;
+the controller and each case's Tini/init are inside that container. Its fd3/peer
+checks therefore do not establish host keeper → container init transport. The
+next fixture must put controller/keeper on the host and use Tini → init as the
+container entrypoint. Namespace PID1 exit terminates remaining namespace
+processes ([Linux PID namespaces](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html));
+init cleanup debt, that later termination and Docker removal are separate facts.
+The current inner-process TEST rescue is not external keeper recovery evidence.
+
+Implement in this order:
+
+1. **Prove the actual carrier first.** Evaluate the frozen Runtime
+   [attach-before-start and exact-ID reconciliation behavior](https://github.com/agent-teams-ai/agent-runtime/blob/be8a55df3f5cf177a08fe7e2c5492c957872cbaf/packages/contexts/agent-execution/src/features/contained-agent-turn/adapters/outbound/host-custody/docker/engine/node-unix-socket-docker-engine.ts)
+   as an oracle; it does not supply a Rust transport or authorize a TS fallback.
+   Record one provisional TEST carrier, actual daemon endpoint/version, image/init
+   identities and descriptor ownership. Prove bounded I/O and identity rejection
+   across the real host/container boundary before workload Start. A pathname
+   AF_UNIX alternative must experimentally establish its mount/UID/PID-namespace
+   peer checks; inheriting or serializing the number `3` is not that proof.
+2. **Bind original intent, clock and recovery before lifecycle effects.** Retain
+   the acknowledged attempt/purpose key before preparation, then acknowledge the
+   immutable Docker intent before create. Specify the journal write/ack failure
+   contract and lifetime-exclusive live/recovery lock. The retained
+   [atomic replacement primitive](fixture-oracle/crates/atomic-state-file/src/lib.rs)
+   expressly provides no fsync/power-loss guarantee; keep a process-crash-only
+   test claim explicit until stronger durability is qualified. Bind the original
+   engine/host/boot identity, create fingerprint, accepted clock/deadline and
+   returned container ID. Recovery cannot reset a duration or infer original
+   release from a different daemon. Unprovable identity/deadline permits no new
+   workload and retains debt. Recovery remains cleanup-only for the same key.
+3. **Run the eight cases below through that keeper and carrier.** Use real Docker
+   operations, original process handles and independent resource observations.
+   Drop actual replies or kill/stall the owned controller/keeper at the named
+   windows; a synthetic daemon does not qualify these lifecycle results.
+
+| Case | Required discriminator and refusing outcome |
+| --- | --- |
+| Intent before effect | Unacknowledged Docker intent prevents create. Missing validated workload dispatch permit prevents workload Start; init-only preparation retains its separate bounded authority. A changed request cannot reuse the original attempt/purpose identity. |
+| Lost create ACK | Independently observe the real created ID, lose its reply, then reconcile that same ID without another create. An unknown create followed by an early 404 stays unknown; inject late creation and require cleanup. Name/label alone cannot authorize a mismatching resource. |
+| Host-to-init transport | The real host keeper reaches only the intended daemon/container/image/init. Wrong identity, incompatible hello or incomplete ACK starts no workload; a paired valid run proves the same carrier works. |
+| Lost Start/input ACK | Observe one workload incarnation and query the original attempt without a second launch. Exercise partial input and stalled output through the complete carrier; distinguish transport acceptance, child-pipe bytes and unknown effect, with no ambiguous replay. |
+| Controller death/stall | Kill the external controller or stop it reading. The live keeper still enforces the original deadline and EOF-first cleanup; attach/output backpressure cannot stall that enforcement. |
+| Keeper crash/recovery | Kill keeper after intent, after create before ID persistence, and after workload start before its receipt. Recovery acquires exclusive ownership, finds/cleans original resources and never restarts workload; a second live owner refuses. |
+| Docker unavailable | Deny Docker access during cleanup: retain a recoverable reference and debt, not release. Restored access reconciles the original ID; changed daemon/boot identity refuses an unsupported absence claim. |
+| Exact release and isolation | Observe original child/init settlement, container removal and the declared residue scope separately. Unrelated container/process witnesses and a read-only source-mount sentinel survive. A replacement with the same name is not the original owned ID. |
+
+Accept this TEST slice only from the exact published source's original hosted
+run: retain all eight outcomes, source/lock/toolchain and carrier/image/profile
+identities, original resource IDs and cleanup/debt observations. The negative
+cases must retain their refusing outcomes; harness rescue is separate evidence.
+Native fixture acceptance does not close production API/bootstrap or the later
+TS client → keeper → init → Docker product/Host acceptance.
 
 ## Consumer work that remains separate
 
