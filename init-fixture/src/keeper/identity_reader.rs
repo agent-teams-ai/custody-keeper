@@ -10,6 +10,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+pub fn remaining_limit(expires_ms: Option<u64>) -> io::Result<Duration> {
+    let remaining = match expires_ms {
+        Some(expiry) => expiry
+            .checked_sub(custody_init_fixture::clock::now_ms()?)
+            .filter(|remaining| *remaining > 0)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "cleanup_io_attempt_expired"))?,
+        None => 3000,
+    };
+    Ok(Duration::from_millis(remaining.min(3000)))
+}
+
 #[derive(Deserialize)]
 struct EngineInfo {
     #[serde(rename = "ID")]
@@ -32,17 +43,24 @@ fn engine_id(body: &[u8], status_marker: &[u8]) -> io::Result<String> {
 
 pub struct IdentityReader {
     executable: PathBuf,
+    pub receipt_error: Option<String>,
 }
 
 impl IdentityReader {
-    pub fn open(executable: &Path, evidence: &Path) -> io::Result<Self> {
+    pub fn open(
+        executable: &Path,
+        evidence: &Path,
+        expires_ms: Option<u64>,
+        require_receipt: bool,
+    ) -> io::Result<Self> {
+        remaining_limit(expires_ms)?;
         let executable = fs::canonicalize(executable)?;
         if !fs::metadata(&executable)?.is_file() {
             return Err(io::Error::other("curl_executable_required"));
         }
         let mut version = Command::new(&executable);
         version.env_clear().args(["-q", "--version"]);
-        let (status, output, errors) = bounded::capture(version, Duration::from_secs(3))?;
+        let (status, output, errors) = bounded::capture(version, remaining_limit(expires_ms)?)?;
         let version_text =
             std::str::from_utf8(&output).map_err(|_| io::Error::other("invalid_curl_version"))?;
         if !status.success()
@@ -62,7 +80,7 @@ impl IdentityReader {
         let mut digest = Command::new("/usr/bin/sha256sum");
         digest.env_clear().arg("--").arg(&executable);
         let (digest_status, digest_output, digest_error) =
-            bounded::capture(digest, Duration::from_secs(3))?;
+            bounded::capture(digest, remaining_limit(expires_ms)?)?;
         let digest_text = std::str::from_utf8(&digest_output)
             .map_err(|_| io::Error::other("invalid_curl_digest"))?;
         let hash = digest_text.split_whitespace().next().unwrap_or("");
@@ -87,17 +105,27 @@ impl IdentityReader {
             "unix_sockets":true,"http_api":"1.48","endpoint_path":"/info",
             "owner_timeout_ms":3000,"body_limit_bytes":65536,"http_status_required":200,
             "hermetic_dynamic_library_closure":false,"docker_lifecycle_carrier":"unchanged_cli"});
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(evidence.join("identity-reader.json"))?;
-        file.write_all(&serde_json::to_vec_pretty(&record)?)?;
-        file.write_all(b"\n")?;
-        Ok(Self { executable })
+        let receipt = (|| -> io::Result<()> {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(evidence.join("identity-reader.json"))?;
+            file.write_all(&serde_json::to_vec_pretty(&record)?)?;
+            file.write_all(b"\n")
+        })();
+        let receipt_error = match receipt {
+            Ok(()) => None,
+            Err(error) if require_receipt => return Err(error),
+            Err(error) => Some(format!("identity_reader_receipt:{error}")),
+        };
+        Ok(Self {
+            executable,
+            receipt_error,
+        })
     }
 
-    pub fn read(&self, original_socket: &Path) -> io::Result<String> {
+    pub fn read_with_limit(&self, original_socket: &Path, limit: Duration) -> io::Result<String> {
         let mut command = Command::new(&self.executable);
         command
             .env_clear()
@@ -127,8 +155,10 @@ impl IdentityReader {
                 "--url",
                 "http://localhost/v1.48/info",
             ]);
-        let (status, body, marker) = bounded::capture(command, Duration::from_secs(3))
-            .map_err(|error| io::Error::new(error.kind(), format!("curl_engine_info: {error}")))?;
+        let (status, body, marker) = bounded::capture(command, limit.min(Duration::from_secs(3)))
+            .map_err(|error| {
+            io::Error::new(error.kind(), format!("curl_engine_info: {error}"))
+        })?;
         if !status.success() {
             return Err(io::Error::other(format!(
                 "curl_engine_info status={status} body_bytes={} stderr_excerpt={}",

@@ -4,7 +4,9 @@
 mod keeper;
 
 fn main() {
-    if let Err(error) = keeper::run() {
+    let result = keeper::run_child_io_probe()
+        .and_then(|handled| if handled { Ok(()) } else { keeper::run() });
+    if let Err(error) = result {
         eprintln!(
             "keeper_fixture_failed:{:?}/errno:{:?}:{}",
             error.kind(),

@@ -56,12 +56,49 @@ keeper = [m["executable"] for m in messages if m.get("reason") == "compiler-arti
 if len(keeper) != 1:
     raise SystemExit("expected exactly the real host keeper integration-test binary")
 shutil.copy2(keeper[0], pathlib.Path(sys.argv[3]) / "native-keeper-tests")
+child_io = [m["executable"] for m in messages if m.get("reason") == "compiler-artifact"
+            and m["target"]["name"] == "native_child_io" and m.get("executable")]
+if len(child_io) != 1:
+    raise SystemExit("expected exactly the main-thread child custody integration-test binary")
+shutil.copy2(child_io[0], pathlib.Path(sys.argv[3]) / "native-child-io-tests")
+relay_io = [m["executable"] for m in messages if m.get("reason") == "compiler-artifact"
+            and m["target"]["name"] == "relay_io" and m.get("executable")]
+if len(relay_io) != 1:
+    raise SystemExit("expected exactly the private Unix relay control binary")
+shutil.copy2(relay_io[0], pathlib.Path(sys.argv[3]) / "relay-io-tests")
 PY
 cp "$CARGO_TARGET_DIR/debug/custody-init-fixture" "$native_init_root/context/"
 cp init-fixture/Dockerfile "$native_init_root/context/"
 (cd "$native_init_root/context" && sha256sum tini custody-init-fixture native-init-tests Dockerfile) > "$native_init_evidence/binaries-sha256.txt"
-(cd "$CARGO_TARGET_DIR/debug" && sha256sum custody-keeper-fixture custody-controller-fixture) > "$native_init_evidence/keeper/binaries-sha256.txt"
+(cd "$CARGO_TARGET_DIR/debug" && sha256sum custody-keeper-fixture custody-controller-fixture custody-daemon-relay-fixture) > "$native_init_evidence/keeper/binaries-sha256.txt"
 (cd "$native_init_root" && sha256sum native-keeper-tests) >> "$native_init_evidence/keeper/binaries-sha256.txt"
+(cd "$native_init_root" && sha256sum native-child-io-tests relay-io-tests) >> "$native_init_evidence/keeper/binaries-sha256.txt"
+
+# Real keeper main-thread processes exercise original-handle I/O before Docker.
+# These replace the two former worker-thread capture units, preserving their
+# exact 500ms bounds, and add real wait-loss/descriptor/admission evidence.
+timeout --signal=KILL 20s "$native_init_root/native-child-io-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/keeper/child-io-tests.log"
+python3 - "$native_init_evidence/keeper/child-io-tests.log" <<'PY'
+import pathlib, sys
+expected = 'test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
+    raise SystemExit('the eight-case main-thread child custody profile did not complete without skips')
+PY
+
+# Actual private Unix relay controls are a required hosted OS gate. A local
+# socket-policy refusal is neither a skip nor a substitute for this campaign.
+export CUSTODY_RELAY_EVIDENCE="$native_init_evidence/relay-controls"
+mkdir -m 0700 "$CUSTODY_RELAY_EVIDENCE"
+timeout --signal=KILL 60s "$native_init_root/relay-io-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/relay-controls.log"
+python3 - "$native_init_evidence/relay-controls.log" "$CUSTODY_RELAY_EVIDENCE" <<'PYRELAY'
+import json, pathlib, sys
+expected = 'test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
+    raise SystemExit('the eight Unix relay controls did not complete without skips')
+reports = list(pathlib.Path(sys.argv[2]).glob('*/relay-report.json'))
+if len(reports) != 13 or not all(isinstance(json.loads(path.read_text()), dict) for path in reports):
+    raise SystemExit('expected thirteen original relay case reports')
+PYRELAY
 
 # Resolve the selected development base once, then build by immutable digest.
 docker pull ubuntu:24.04
@@ -75,6 +112,13 @@ docker build --build-arg "BASE_IMAGE=$native_init_base" --iidfile "$native_init_
 native_init_image="$(cat "$native_init_root/image-id")"
 docker image inspect "$native_init_image" > "$native_init_evidence/image.json"
 docker version > "$native_init_evidence/docker-version.txt"
+docker version --format '{{json .Client}}' > "$native_init_evidence/docker-client.json"
+python3 - "$native_init_evidence/docker-client.json" <<'PYCLIENT'
+import json, pathlib, sys
+client = json.loads(pathlib.Path(sys.argv[1]).read_text())
+if client.get('Version') != '28.0.4' or client.get('ApiVersion') != '1.48':
+    raise SystemExit('the reviewed Docker CLI 28.0.4 / API 1.48 TEST profile is required')
+PYCLIENT
 native_init_container="$(docker create --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --memory 128m --pids-limit 64 --cpus 1 \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m --stop-timeout 3 "$native_init_image")"
@@ -94,6 +138,8 @@ PY
 # The test binary runs on the host. Only Tini/init and its closed synthetic
 # child run in each independently identified disposable container.
 export NATIVE_KEEPER_DOCKER="$(command -v docker)"
+readlink -f "$NATIVE_KEEPER_DOCKER" > "$native_init_evidence/keeper/docker-executable.txt"
+sha256sum "$NATIVE_KEEPER_DOCKER" > "$native_init_evidence/keeper/docker-sha256.txt"
 export NATIVE_KEEPER_CURL="$(readlink -f "$(command -v curl)")"
 "$NATIVE_KEEPER_CURL" -q --version > "$native_init_evidence/keeper/curl-version.txt"
 sha256sum "$NATIVE_KEEPER_CURL" > "$native_init_evidence/keeper/curl-sha256.txt"
@@ -103,11 +149,15 @@ case "$NATIVE_KEEPER_ENDPOINT" in unix:///*) ;;
 esac
 export NATIVE_KEEPER_IMAGE="$native_init_image"
 export NATIVE_KEEPER_EVIDENCE="$native_init_evidence/keeper"
-timeout --signal=KILL 120s "$native_init_root/native-keeper-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/keeper/native-tests.log"
+# Aggregate TEST ceiling only: 30 keeper attempts, six lifecycle functions plus
+# the original eight carrier scenarios, independent readback and a real 30s
+# expired-preparation recovery window. Per-command 3s, hello 2s, workload <=5s
+# and each cleanup-attempt authority remain unchanged. The 15min job is retained.
+timeout --signal=KILL 600s "$native_init_root/native-keeper-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/keeper/native-tests.log"
 python3 - "$native_init_evidence/keeper/native-tests.log" <<'PY'
 import pathlib, sys
-expected = 'test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+expected = 'test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
 if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
-    raise SystemExit('the three-case real host keeper profile did not complete without skips')
+    raise SystemExit('the nine-function real host keeper profile did not complete without skips')
 PY
 test -z "$(git status --porcelain=v1 --untracked-files=no)"

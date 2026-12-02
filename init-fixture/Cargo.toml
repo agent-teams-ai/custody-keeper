@@ -9,10 +9,12 @@ publish = false
 [workspace]
 
 [dependencies]
+atomic-state-file = { path = "../fixture-oracle/crates/atomic-state-file" }
 boundary-protocol = { path = "../fixture-oracle/crates/boundary-protocol" }
 libc = "=0.2.189"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.151"
+sha2 = "=0.11.0"
 
 [profile.dev]
 debug = 0

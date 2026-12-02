@@ -3,9 +3,11 @@
 This separate Rust development subject implements the six init acceptance
 boundaries in [NATIVE-CONTRACT.md](../NATIVE-CONTRACT.md). It runs under real Tini,
 launches only fixed synthetic children, and owns one original child handle and
-process group. It adds no production client, keeper journal, Runtime adapter,
+process group. Its additive host keeper has a private TEST journal; it adds no
+production client, released journal format, Runtime adapter,
 execution profile or frozen wire API. Guardian source and its original lock and
-toolchain remain unchanged; only its existing hello codec is reused here.
+toolchain remain unchanged; its hello codec and atomic-file replacement
+primitive are reused here.
 
 ## Chosen development boundary
 
@@ -28,9 +30,8 @@ failure; a conflicting configuration refuses. Lost readiness does not launch aga
 
 The only purpose is `synthetic-workload`. Allowed modes are `echo`, `hold`, `flood`,
 `tree`, and `ignore_eof`; there is no arbitrary executable, environment, mount or
-workspace input. This connection has no reconnect/listen/reattach path. A later
-keeper must reconcile its original attempt, not treat this test as a generic RPC
-or a second launcher.
+workspace input. This connection has no reconnect/listen/reattach path. The host keeper below reconciles the original attempt; this init connection
+does not become generic RPC or a second launcher.
 
 | Boundary | Development limit or observation |
 | --- | --- |
@@ -47,8 +48,8 @@ Linux [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) specifies tha
 `SO_RCVBUF` has no effect for AF_UNIX. Its successful set/get cannot prove bounded
 reception, so init configures only its effective send setting. The frame, retained
 input and control queue limits above bound userspace data; they do not set the
-peer's kernel send buffer or claim a total socket-memory ceiling. The next
-host-to-container transport must qualify its own sender/backpressure behavior.
+peer's kernel send buffer or claim a total socket-memory ceiling. The separate host-to-container carrier below qualifies its own selected
+sender/backpressure behavior.
 
 `pipe_written_bytes` means bytes accepted by the original kernel pipe. It does
 not mean child consumption, provider acceptance or an external effect. Input
@@ -74,7 +75,7 @@ original wait, group absence and stream closure within its budget, init emits
 `cleanup_debt: true` and exits 2. The outer keeper remains responsible for that
 holder; process exit or a transport failure cannot mint a successful release.
 
-## Six native cases and four focused unit cases
+## Six native cases and focused regression checks
 
 The client uses literal JSON instead of importing the owner's request DTOs.
 It independently checks actual PPid, executable, process birth and descriptors,
@@ -117,6 +118,38 @@ It refuses redirects, other statuses, missing or duplicate status markers,
 partial JSON, duplicate IDs and invalid/control-bearing IDs. This is parser
 evidence; it does not replace the actual daemon read in the host cases.
 
+The two capture regressions now execute through fixed `--child-io-probe` modes
+of the actual keeper binary, on its main thread. They retain the same literal
+stdout/stderr, 500 ms bound, pre-cleanup EOF/status and original-join assertions.
+The runner requires all eight `native_child_io` cases, without skips, before
+Docker runs. The additional cases establish exit-readiness versus actual wait,
+real competing reaping and sticky `ECHILD` debt, capture's poll-error diagnostic,
+worker-thread refusal, parent-death configuration after exec, and complete
+descriptor closure after rejected or truncated `SCM_RIGHTS` messages. A second
+real spawn with an already retained pidfd verifies the received fd is CLOEXEC.
+These are local OS cases; they do not replace the original Docker profile.
+
+Every selected CLI child creates a pidfd for itself before exec and transfers
+exactly one reference through a pre-created private, nonblocking channel. The
+keeper uses that retained handle for exit observation, signals and
+[`waitid(P_PIDFD)`](https://man7.org/linux/man-pages/man2/waitid.2.html).
+Readiness, EOF and successful join remain separate facts. Lost wait stays debt;
+neither cleanup nor Drop falls back to a numeric PID signal. Diagnostics omit
+unqualified `/proc/<numeric-pid>` lookups. A failed handoff after spawn records
+unknown original join, and the attach owner cannot report join from an empty
+`ChildIo` slot after a spawn attempt.
+
+The closed owner admits child creation only from its lifetime main thread.
+Before fork it captures the parent PID; before exec it installs
+[`PDEATHSIG SIGKILL`](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html)
+and immediately checks the captured parent. The callback uses only fixed stack
+storage and syscalls. This assumes the selected unprivileged executables do not
+change credentials or clear the setting. Local tests observe the actual signal
+setting and descriptor closure after exec. Actual keeper death during Docker
+operations, durable intent/recovery and the fate of non-owned descendants still
+require the separate phase2 original Docker campaign. Drop is only best-effort
+signalling of the retained original handle, never a successful-release receipt.
+
 ## Additive host keeper carrier TEST — candidate
 
 The same runner now builds a separate host `custody-keeper-fixture` and external
@@ -129,13 +162,17 @@ original hosted qualification. At source
 the [original campaign](https://github.com/agent-teams-ai/custody-keeper/actions/runs/46808704692/attempts/1)
 passed all four jobs and 48 tests: 36 Guardian, three unit, six init and three
 host test functions covering eight actual container scenarios. That retained
-qualification includes the negative debt cases; the identity-reader successor
-requires its own original source-bound campaign.
+qualification includes the negative debt cases. The curl successor
+[`73b790ed`](https://github.com/agent-teams-ai/custody-keeper/commit/73b790ed08f91a38b2bc0c41ca44e082b804bc23)
+passed [its original campaign](https://github.com/agent-teams-ai/custody-keeper/actions/runs/46811786174/attempts/1):
+49 tests, the same eight host scenarios, and verified 66-file source manifests.
+The journal/recovery candidate requires its own later exact-source campaign.
 
 The provisional carrier is Docker CLI `start --attach --interactive <full-id>`.
 The reviewed [Docker CLI v28.0.4 implementation](https://github.com/docker/cli/blob/v28.0.4/cli/command/container/start.go)
-attaches before starting; actual CLI/server versions remain in each hosted
-receipt. Every operation supplies an explicit local Unix endpoint and empty owned
+attaches before starting. The runner requires client 28.0.4/API 1.48 and retains
+its canonical executable/hash plus actual CLI/server versions. Every operation
+supplies an explicit local Unix endpoint and empty owned
 Docker config. Binding checks the engine ID, socket inode/device, actual peer
 PID/birth/UID/boot, full container ID, immutable image ID and inspected closed
 create profile. `OpenStdin`, `AttachStdin` and `StdinOnce` must be true and TTY
@@ -164,8 +201,9 @@ closure. Docker lifecycle and attach operations remain on their existing CLI.
 The observed endpoint/peer binding is not a dockerd restart-generation proof.
 With socket activation the peer can belong to systemd while Engine.ID persists
 across restarts. Receipts therefore retain `daemon_generation_qualified: false`.
-The next journal/recovery slice must qualify actual daemon generation before
-using it for recovery/absence; unprovable identity retains debt.
+The journal/recovery candidate retains this uncertainty. It can positively
+match and remove the original full ID/profile; early absence or reconnection
+cannot establish a strong release claim.
 
 The separate `--docker-stdio-test` mode uses non-TTY pipes, with no AF_UNIX
 peer-authentication claim. Inherited fd3 checks remain unchanged. Shared Rust
@@ -198,12 +236,44 @@ removal and missing init settlement are retained as separate facts.
 | `b02` | A separate external controller is killed after real 4096/16384 child-pipe acceptance. The live keeper closes stdin before expiry; init reports peer loss, preserved partial bytes/unknown effect and original settlement. |
 | `b03` | An alive controller stops reading while the original Docker attach is stopped. Docker independently observes deadline exit; resuming that CLI yields the original init receipt. Prolonged stall retains init-receipt debt despite exact removal and CLI join. A diagnostic-file create collision still performs cleanup and reports failure. |
 
-These are eight disposable-container scenarios in three host test functions,
-not completion of the eight lifecycle cases in NATIVE-CONTRACT. Preparation files
-are diagnostic snapshots, not a process-crash journal. Exclusive cleanup-only
-recovery, create/Start reply loss, keeper death windows, Docker access loss and
-unrelated-resource isolation remain the next slice after this carrier's original
-hosted qualification. A separately retained TEST rescue never counts as release.
+The original eight carrier scenarios remain in their three functions. Six
+additional lifecycle functions implement the ordered TEST contract in
+[NATIVE-CONTRACT.md](../NATIVE-CONTRACT.md#keeper-test-continuation--original-journal-and-cleanup-only-recovery):
+
+| Function | Required independent observation |
+| --- | --- |
+| `c01` | Real atomic replacement before/after ACK loss, expired/disconnected authority, no forbidden Create/Start, spent allocation, corrupt input/clock/spec records and missing/replaced lock refusal. The actual init reports zero launch/input after refused workload/input intents. |
+| `c02` | A bounded Unix relay passes actual Docker framing, then loses a real Create response or forwards the one held original request after keeper/CLI death and early absence. Recovery never retries Create; a foreign candidate survives mismatch refusal. |
+| `c03` | Lost Start/input reply on the original live carrier, unchanged PID/birth/deadline, literal echo and partial pipe bytes. Identical input retains, changed input refuses, ambiguous suffix never replays. |
+| `c04` | Four actual SIGKILL windows, including Create before ID persistence and child birth before receipt persistence. Original CLI pidfds observe exit; two recoverers contend for the same lock; delayed recovery keeps both original deadlines. A diagnostic receipt collision still permits exact cleanup. |
+| `c05` | Actual EACCES on an exact-byte, inode-retained private CLI copy; restore that same copy and remove the positively matched ID while missing original receipts remain debt. |
+| `c06` | Kernel read-only mount refusal with otherwise writable sentinel, original release and transient retirement, unrelated process/container survival, and later same-name/label replacement survival. |
+
+One `flock` inode and the original nonce/config/create/launch/input fingerprints
+survive the live owner and cleanup-only recovery. The complete versioned record
+is bounded to 64 KiB and atomically replaced using the existing primitive; this
+is process-crash durability without fsync/power-loss claims. Initial allocation
+is spent even without a first record. Preparation authority is recorded once
+(30 seconds, or the named one-second held-ACK fault); the full-ID workload permit
+is accepted separately before Start. Recovery never issues Create, init start,
+workload Start or input Write and never renews either expiry.
+
+Each recovery has a separate 45-second cleanup-I/O attempt budget. Per-command
+capture remains three seconds or the smaller remaining budget. Original wait/init
+facts, exact removal and diagnostic failures are separate; a missing wait is not
+reconstructed from PID exit or container removal. A retained clean release skips
+new Docker probes. Terminal journal/lock stay as a spent-key tombstone; only the
+declared atomic-file temporary namespace is retired.
+
+Intent/crash cases observe Docker events with a real positive create/start fence,
+exact attempt/full-ID correlation and rejection of truncated history. This does
+not establish daemon quiescence. The relay's eight Unix controls (13 retained case
+reports) are a separate required hosted OS gate; local AF_UNIX policy refusal is
+retained as blocked, never PASS. The nine-function Docker campaign and current
+source/receipts are owned by
+[the existing native PR](https://github.com/agent-teams-ai/custody-keeper/pull/1).
+Local compile/process checks are preparation. Separately logged TEST rescue
+never repairs a failed assertion or qualifies this candidate.
 
 ## Execute and interpret evidence
 
@@ -228,8 +298,13 @@ keeper/init/client/image tuple remains unselected.
 Host cases use that same image/profile with interactive stdin and the explicit
 init entrypoint. Their binaries, original identities, independent observations
 and negative reports are retained under `evidence/init/keeper/` in the existing
-init artifact. The runner requires both the six-case and three-case summaries
-with zero skips. No extra unfiltered job or selector is introduced. The existing
+init artifact. The runner requires eight original-child IO controls, eight Unix
+relay controls, six unchanged native init cases and nine host keeper functions,
+each with zero skips. The host campaign has an aggregate 600-second harness
+ceiling, including a deliberate 30-second expired-preparation window; relay
+controls have 60 seconds and original-child controls 20 seconds. These suite
+ceilings do not extend command, hello, workload or cleanup authority. The
+existing 15-minute init job remains the outer gate. No extra unfiltered job or selector is introduced. The existing
 selector's input map covers `init-fixture/**` and this runner; the current
 bootstrap PR conservatively runs FULL because its actual base has no selector.
 Workflow execution and remotely required enforcement remain separate.

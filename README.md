@@ -30,6 +30,12 @@ cleanup debt on controller loss. Its own exact-source Docker qualification is
 required; it does not turn this repository or the native product into qualified
 production infrastructure.
 
+The same lane includes the host keeper's private original-attempt journal,
+cleanup-only crash recovery and real Docker fault scenarios. Continue from the
+[ordered keeper contract](NATIVE-CONTRACT.md#keeper-test-continuation--original-journal-and-cleanup-only-recovery)
+and [lifecycle test matrix](init-fixture/README.md#additive-host-keeper-carrier-test--candidate).
+The native-owner PR records the exact source and its executed qualification.
+
 ## Ownership
 
 The accepted [Runtime native coordination contract](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/architecture/agent-runtime-architecture-program-plan.md#native-team-coordination-contract-native-integration)

@@ -8,8 +8,8 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 fn now() -> u64 {
@@ -30,12 +30,63 @@ fn proc_stat(pid: u32) -> (String, u32) {
         .collect();
     (fields[19].to_owned(), fields[1].parse().unwrap())
 }
+fn wait_json(path: &Path, timeout: Duration) -> Value {
+    let until = Instant::now() + timeout;
+    loop {
+        if let Ok(bytes) = fs::read(path) {
+            assert!(bytes.len() <= 65536);
+            if let Ok(value) = serde_json::from_slice(&bytes) {
+                return value;
+            }
+        }
+        assert!(
+            Instant::now() < until,
+            "no complete receipt {}",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+fn wait_child(child: &mut Child, timeout: Duration) -> std::process::ExitStatus {
+    let until = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status;
+        }
+        assert!(
+            Instant::now() < until,
+            "original child {} did not join",
+            child.id()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
 struct Witness {
     pid: u32,
     birth: String,
     fd: OwnedFd,
 }
 impl Witness {
+    fn wait_exit(&self, timeout: Duration) {
+        let until = Instant::now() + timeout;
+        loop {
+            let mut fd = libc::pollfd {
+                fd: self.fd.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            assert!(unsafe { libc::poll(&mut fd, 1, 2) } >= 0);
+            if fd.revents & libc::POLLIN != 0 {
+                return;
+            }
+            assert!(
+                Instant::now() < until,
+                "original pidfd {} birth {} did not exit",
+                self.pid,
+                self.birth
+            );
+        }
+    }
     fn open(pid: u32) -> Self {
         let (birth, _) = proc_stat(pid);
         let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
@@ -101,8 +152,115 @@ struct Fixture {
     id: Option<String>,
     finished: bool,
 }
+struct Recovery {
+    root: PathBuf,
+    child: Child,
+    _control: UnixStream,
+}
+impl Recovery {
+    fn finish(&mut self) -> Value {
+        let status = wait_child(&mut self.child, Duration::from_secs(50));
+        let report = wait_json(&self.root.join("report.json"), Duration::from_secs(1));
+        assert_eq!(
+            status.success(),
+            report["cleanup_debt"] == false,
+            "recovery outcome: {report}"
+        );
+        println!(
+            "host_keeper_recovery {} {}",
+            self.root.file_name().unwrap().to_str().unwrap(),
+            report
+        );
+        report
+    }
+}
+impl Drop for Recovery {
+    fn drop(&mut self) {
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+            eprintln!(
+                "test_rescue recovery_original={} not_keeper_release=true",
+                self.child.id()
+            );
+        }
+    }
+}
 impl Fixture {
+    fn crash_keeper(&mut self) {
+        let witness = Witness::open(self.keeper.id());
+        let before = witness.record();
+        let signal_requested_ms = now();
+        witness.signal(libc::SIGKILL);
+        let status = wait_child(&mut self.keeper, Duration::from_secs(3));
+        assert_eq!(status.signal(), Some(libc::SIGKILL));
+        fs::write(
+            self.root.join("actual-keeper-crash.json"),
+            serde_json::to_vec_pretty(&json!({"original":before,
+            "signal":status.signal(),"signal_requested_ms":signal_requested_ms,
+            "original_wait_observed_ms":now(),"original_parent_wait":true}))
+            .unwrap(),
+        )
+        .unwrap();
+    }
+    fn settle_after_crash(&mut self) {
+        assert!(self.keeper.try_wait().unwrap().is_some());
+        if self.controller.try_wait().unwrap().is_none() {
+            self.controller.kill().unwrap();
+        }
+        self.controller.wait().unwrap();
+        if let Some(id) = &self.id {
+            assert!(
+                self.docker(&[
+                    "container",
+                    "ls",
+                    "--all",
+                    "--no-trunc",
+                    "--filter",
+                    &format!("id={id}"),
+                    "--format",
+                    "{{.ID}}"
+                ])
+                .iter()
+                .all(u8::is_ascii_whitespace)
+            );
+        }
+        self.finished = true;
+    }
+    fn recover(&self, label: &str, hold_lock: bool) -> Recovery {
+        let mut config: Value =
+            serde_json::from_slice(&fs::read(self.root.join("config.json")).unwrap()).unwrap();
+        config["recovery"] = json!(label);
+        config["recovery_hold_lock"] = json!(hold_lock);
+        let path = self.root.join(format!("recovery-{label}-config.json"));
+        fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+        let (owner, client) = UnixStream::pair().unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_custody-keeper-fixture"));
+        command
+            .arg("--config")
+            .arg(path)
+            .args(["--control-fd", "3"])
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(File::create(self.root.join(format!("recovery-{label}-stderr.log"))).unwrap());
+        inherited(&mut command, &owner);
+        let child = command.spawn().unwrap();
+        drop(owner);
+        Recovery {
+            root: self.root.join(format!("recovery-{label}")),
+            child,
+            _control: client,
+        }
+    }
     fn start(case: &str, mode: &str, fault: Option<&str>) -> Self {
+        Self::start_config(case, mode, |_, config| {
+            if let Some(fault) = fault {
+                config["handshake_fault"] = json!(fault);
+            }
+        })
+    }
+    fn start_config(case: &str, mode: &str, configure: impl FnOnce(&Path, &mut Value)) -> Self {
         let root = PathBuf::from(
             std::env::var_os("NATIVE_KEEPER_EVIDENCE")
                 .expect("actual host fixture evidence path required"),
@@ -116,9 +274,7 @@ impl Fixture {
             .expect("actual explicit Docker endpoint required");
         let image = std::env::var("NATIVE_KEEPER_IMAGE").expect("actual built image ID required");
         let mut config = json!({"docker":docker,"curl":curl,"endpoint":endpoint,"image":image,"evidence":root,"attempt":case,"mode":mode});
-        if let Some(fault) = fault {
-            config["handshake_fault"] = json!(fault);
-        }
+        configure(&root, &mut config);
         let path = root.join("config.json");
         fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
         let (owner, client) = UnixStream::pair().unwrap();
@@ -405,7 +561,7 @@ impl Fixture {
         fs::write(self.root.join("independent-started-top.txt"), top).unwrap();
         value
     }
-    fn docker(&self, args: &[&str]) -> Vec<u8> {
+    fn docker_result(&self, args: &[&str]) -> Output {
         let output = Command::new("/usr/bin/timeout")
             .args(["--signal=KILL", "5"])
             .arg(&self.docker)
@@ -416,6 +572,11 @@ impl Fixture {
             .env("PATH", "/usr/bin:/bin")
             .output()
             .unwrap();
+        assert!(output.stdout.len() <= 65536 && output.stderr.len() <= 65536);
+        output
+    }
+    fn docker(&self, args: &[&str]) -> Vec<u8> {
+        let output = self.docker_result(args);
         assert!(
             output.status.success(),
             "independent Docker observation failed: {}",
@@ -518,9 +679,12 @@ impl Drop for Fixture {
         }
         let _ = self.keeper.kill();
         let _ = self.keeper.wait();
-        if let Ok(bytes) = fs::read(self.root.join("created.json"))
-            && let Ok(value) = serde_json::from_slice::<Value>(&bytes)
-            && let Some(id) = value["container_id"].as_str()
+        let original_id = self.id.clone().or_else(|| {
+            let bytes = fs::read(self.root.join("created.json")).ok()?;
+            let value: Value = serde_json::from_slice(&bytes).ok()?;
+            value["container_id"].as_str().map(str::to_owned)
+        });
+        if let Some(id) = original_id
             && id.len() == 64
             && id.bytes().all(|byte| byte.is_ascii_hexdigit())
         {
@@ -531,7 +695,7 @@ impl Drop for Fixture {
                 .arg(&self.docker)
                 .args(["--host", &self.endpoint, "--config"])
                 .arg(self.root.join("docker-config"))
-                .args(["rm", "--force", id])
+                .args(["rm", "--force", &id])
                 .env_clear()
                 .env("PATH", "/usr/bin:/bin")
                 .output();
@@ -826,3 +990,12 @@ fn b03_stalled_frontend_and_backend_keep_original_deadline_and_visible_debt() {
     assert_eq!(report["release"]["exact_removal_acknowledged"], true);
     assert_eq!(report["release"]["attach_cli_joined"], true);
 }
+#[path = "native_keeper/isolation.rs"]
+mod isolation;
+#[path = "native_keeper/live_ack.rs"]
+mod live_ack;
+
+#[path = "native_keeper/create_ack.rs"]
+mod create_ack;
+#[path = "native_keeper/lifecycle.rs"]
+mod lifecycle;
