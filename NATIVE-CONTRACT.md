@@ -402,8 +402,8 @@ campaign would not exercise the missing consumer boundary.
 
 The completed source candidate was counted separately on 2026-12-02, retaining
 those original estimates: 0 production LOC; 711 TypeScript lines in the TEST
-contract/client, 441 in the external consumer and 303 in independent boundary
-tests, plus 187 in qualification tooling (1,642 total). The native Rust change
+contract/client, 463 in the external consumer and 303 in independent boundary
+tests, plus 187 in qualification tooling (1,664 total). The native Rust change
 adds 597 lines and removes 15, including the independent literal-wire controls
 and config-file/FIFO refusal. These are physical source-line counts, including
 comments and blank lines; generated files, locks and documentation are excluded.

@@ -112,7 +112,27 @@ test('t04 lost partial-input receipt preserves the unknown suffix; controller lo
     const dispatch = await client.dispatch(5000);
     const launched = await result(client, 'original-start');
     await client.write('partial-input', Buffer.alloc(16384, 0x61));
-    const discarded = await eventuallyDocument(join(fixture.root, 'actual-discarded-reply.json'));
+    // The initial Write reply can precede pipe progress. Request the original
+    // init's next observation so the fixture can discard that actual reply.
+    await client.query(); // local transport only: the native reply may be lost
+    const beforeLostQuery = await matching(client, event => event.kind === 'keeper_observation');
+    assert.ok(beforeLostQuery.kind === 'keeper_observation');
+    assert.deepEqual(beforeLostQuery.deadline, dispatch.permit.deadline);
+    assert.equal(beforeLostQuery.start_frames, 1);
+    const discarded = await eventuallyDocument(join(fixture.root, 'actual-discarded-reply.json'), 2000);
+    assert.equal(discarded.kind, 'result');
+    assert.equal(discarded.request_id, 'observe');
+    assert.equal(discarded.result, 'ok');
+    const lostObservation = object(discarded.observation);
+    assert.equal(lostObservation.attempt, fixture.name);
+    assert.equal(lostObservation.purpose, 'synthetic-workload');
+    assert.equal(lostObservation.child_pid, launched.child_pid);
+    assert.deepEqual(lostObservation.absolute_deadline, dispatch.permit.deadline);
+    assert.ok(Array.isArray(lostObservation.writes) && lostObservation.writes.length === 1);
+    assert.equal(object(lostObservation.writes[0]).request_id, 'partial-input');
+    assert.equal(object(lostObservation.writes[0]).requested_bytes, 16384);
+    assert.equal(object(lostObservation.writes[0]).pipe_written_bytes, 4096);
+    assert.equal(object(lostObservation.writes[0]).effect_outcome, 'unknown');
     let observed = await query(client);
     for (let count = 0; count < 12; count++) {
       assert.ok(Array.isArray(observed.writes));
@@ -132,13 +152,15 @@ test('t04 lost partial-input receipt preserves the unknown suffix; controller lo
     client.disconnect();
     const report = await finish(fixture, client);
     assert.equal(report.stop_reason, 'controller_loss');
+    assert.equal(report.actual_reply_discarded, true);
+    assert.equal(report.start_frames_queued, 1);
     assert.equal(report.write_frames_queued, 1);
     assert.deepEqual(report.accepted_deadline, dispatch.permit.deadline);
     const final = object(report.init_observation);
     assert.ok(Array.isArray(final.writes));
     assert.equal(object(final.writes[0]).pipe_written_bytes, 4096);
     assert.equal(object(final.writes[0]).effect_outcome, 'unknown');
-    await save(join(fixture.root, 'consumer-result.json'), { dispatch, discarded, observed, refused,
+    await save(join(fixture.root, 'consumer-result.json'), { dispatch, beforeLostQuery, discarded, observed, refused,
       unknown_suffix_bytes: 12288, suffix_replayed: false });
     complete(fixture);
   } finally { await rescue(fixture, client); }
