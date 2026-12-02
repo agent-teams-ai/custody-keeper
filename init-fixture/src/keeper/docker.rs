@@ -192,9 +192,17 @@ impl Docker {
         command
     }
     pub fn run(&self, args: &[&str]) -> io::Result<Vec<u8>> {
-        let (status, output, _) = bounded::capture(self.command(args), Duration::from_secs(3))?;
+        let (status, output, error) = bounded::capture(self.command(args), Duration::from_secs(3))
+            .map_err(|error| {
+                io::Error::new(error.kind(), format!("docker_command {args:?}: {error}"))
+            })?;
         if !status.success() {
-            return Err(io::Error::other("docker_operation_failed"));
+            return Err(io::Error::other(format!(
+                "docker_command {args:?} status={status} stdout_bytes={} stderr_bytes={} stderr_excerpt={}",
+                output.len(),
+                error.len(),
+                String::from_utf8_lossy(&error[..error.len().min(4096)])
+            )));
         }
         Ok(output)
     }

@@ -6,9 +6,10 @@ mod keeper;
 fn main() {
     if let Err(error) = keeper::run() {
         eprintln!(
-            "keeper_fixture_failed:{:?}/errno:{:?}",
+            "keeper_fixture_failed:{:?}/errno:{:?}:{}",
             error.kind(),
-            error.raw_os_error()
+            error.raw_os_error(),
+            error
         );
         std::process::exit(2);
     }

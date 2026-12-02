@@ -1,10 +1,10 @@
 //! Bounded nonblocking I/O for the closed host keeper experiment.
 use custody_init_fixture::unix;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
@@ -186,7 +186,8 @@ pub fn capture(command: Command, timeout: Duration) -> io::Result<(ExitStatus, V
     let mut out = Vec::new();
     let mut err = Vec::new();
     let mut closed = [false, false];
-    let until = Instant::now() + timeout;
+    let opened = Instant::now();
+    let until = opened + timeout;
     loop {
         let mut failure = None;
         for (i, (file, bytes)) in [(&mut child.output, &mut out), (&mut child.error, &mut err)]
@@ -207,8 +208,9 @@ pub fn capture(command: Command, timeout: Duration) -> io::Result<(ExitStatus, V
             }
         }
         if let Some(error) = failure {
-            child.kill_and_join()?;
-            return Err(error);
+            return Err(capture_failure(
+                error, &mut child, &out, &err, closed, opened,
+            ));
         }
         if let Some(status) = child.poll()?
             && closed.iter().all(|value| *value)
@@ -216,14 +218,51 @@ pub fn capture(command: Command, timeout: Duration) -> io::Result<(ExitStatus, V
             return Ok((status, out, err));
         }
         if Instant::now() >= until {
-            child.kill_and_join()?;
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "original_cli_deadline",
+            return Err(capture_failure(
+                io::Error::new(io::ErrorKind::TimedOut, "original_cli_deadline"),
+                &mut child,
+                &out,
+                &err,
+                closed,
+                opened,
             ));
         }
         std::thread::sleep(Duration::from_millis(2));
     }
+}
+
+fn capture_failure(
+    failure: io::Error,
+    child: &mut ChildIo,
+    output: &[u8],
+    error: &[u8],
+    closed: [bool; 2],
+    opened: Instant,
+) -> io::Error {
+    let status = child.status;
+    // Observe only the original unreaped child; no PID lookup grants custody.
+    let process_stat = if status.is_none() {
+        let mut bytes = Vec::new();
+        File::open(format!("/proc/{}/stat", child.child.id()))
+            .and_then(|file| file.take(4096).read_to_end(&mut bytes))
+            .ok()
+            .map(|_| String::from_utf8_lossy(&bytes).into_owned())
+    } else {
+        None
+    };
+    let elapsed = opened.elapsed().as_millis();
+    let joined = child.kill_and_join();
+    // Closed synthetic/empty-config TEST commands only. Excerpts have their own
+    // bound and never turn truncated data into an EOF or successful release.
+    io::Error::new(failure.kind(), json!({"reason":failure.to_string(),"errno":failure.raw_os_error(),
+        "elapsed_ms":elapsed,"original_child_pid":child.child.id(),
+        "status_before_cleanup":status.map(|value| json!({"code":value.code(),"signal":value.signal()})),
+        "process_stat_before_cleanup":process_stat,"stdout_eof":closed[0],"stderr_eof":closed[1],
+        "stdout_bytes":output.len(),"stderr_bytes":error.len(),
+        "stdout_excerpt":String::from_utf8_lossy(&output[..output.len().min(4096)]),
+        "stderr_excerpt":String::from_utf8_lossy(&error[..error.len().min(4096)]),
+        "original_child_joined":joined.as_ref().is_ok_and(|value| *value),
+        "join_error":joined.err().map(|value| format!("{:?}/errno:{:?}",value.kind(),value.raw_os_error()))}).to_string())
 }
 
 #[cfg(test)]
@@ -243,5 +282,30 @@ mod tests {
         assert_eq!(status.code(), Some(0));
         assert_eq!(output, b"literal-stdout");
         assert_eq!(error, b"literal-stderr");
+    }
+
+    #[test]
+    fn actual_running_child_timeout_retains_status_streams_and_original_join() {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args([
+                "-c",
+                "printf 'literal-stdout'; printf 'literal-stderr' >&2; exec /usr/bin/sleep 5",
+            ])
+            .env_clear();
+        let error = capture(command, Duration::from_millis(500)).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+        let observation: serde_json::Value = serde_json::from_str(&error.to_string()).unwrap();
+        assert_eq!(observation["reason"], "original_cli_deadline");
+        assert!(observation["status_before_cleanup"].is_null());
+        assert_eq!(observation["stdout_eof"], false);
+        assert_eq!(observation["stderr_eof"], false);
+        assert_eq!(observation["stdout_bytes"], 14);
+        assert_eq!(observation["stderr_bytes"], 14);
+        assert_eq!(observation["stdout_excerpt"], "literal-stdout");
+        assert_eq!(observation["stderr_excerpt"], "literal-stderr");
+        assert_eq!(observation["original_child_joined"], true);
+        assert!(observation["join_error"].is_null());
+        assert!(observation["elapsed_ms"].as_u64().unwrap() >= 500);
     }
 }

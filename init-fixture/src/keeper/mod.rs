@@ -423,7 +423,20 @@ pub fn run() -> stdio::Result<()> {
     }
     let config = load(Path::new(&args[1]))?;
     let mut control = Control::inherited(3)?;
-    let docker = Docker::open(&config.docker, &config.endpoint, &config.evidence)?;
+    let docker = match Docker::open(&config.docker, &config.endpoint, &config.evidence) {
+        Ok(docker) => docker,
+        Err(error) => {
+            // No create has been attempted. Failure to retain diagnostics must
+            // not replace the original bounded command failure.
+            let _ = save(
+                &config.evidence,
+                "bootstrap-failure.json",
+                &json!({"stage":"open_original_docker_endpoint",
+                "create_attempted":false,"error_kind":format!("{:?}",error.kind()),"error":error.to_string()}),
+            );
+            return Err(error);
+        }
+    };
     // This first carrier experiment has a live owner and disposable resources.
     // Lost-create/recovery windows require the next process-crash journal slice.
     let id = match docker.create(&config.image, &config.attempt) {

@@ -74,7 +74,7 @@ original wait, group absence and stream closure within its budget, init emits
 `cleanup_debt: true` and exits 2. The outer keeper remains responsible for that
 holder; process exit or a transport failure cannot mint a successful release.
 
-## Six native cases and two focused unit cases
+## Six native cases and three focused unit cases
 
 The client uses literal JSON instead of importing the owner's request DTOs.
 It independently checks actual PPid, executable, process birth and descriptors,
@@ -104,6 +104,13 @@ spawn; holding those parent-side copies caused the
 [first host campaign](https://github.com/agent-teams-ai/custody-keeper/actions/runs/46804630634/attempts/1)
 to fail before container creation. That original failure remains retained; the
 local regression does not replace the corrected source's Docker qualification.
+
+A separate real-process timeout case retains the original child's pre-cleanup
+status, both actual EOF flags, bounded stdout/stderr excerpts and original join.
+Docker failures preserve the exact operation and bootstrap stage, so a command
+still running and a completed child with an open writer remain distinguishable.
+The three-second Docker command bound is unchanged. A first `docker info` delay
+is not classified as transient or plugin-related without that observed evidence.
 
 ## Additive host keeper carrier TEST — candidate
 
