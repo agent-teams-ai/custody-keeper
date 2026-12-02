@@ -20,7 +20,10 @@ The retained Rust experiment is eligible for audit and selective reuse. Its
 technical feasibility evidence does not qualify the native product. The proposed
 [Rust production gates](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/spikes/rust-system-boundaries-production-gates.md)
 provide useful exact-target evidence criteria, not already accepted production
-results. The new fixture covers only negotiation before a native owner opens.
+results. The retained Guardian fixture covers negotiation before an owner opens.
+The additive [init TEST slice](init-fixture/README.md) implements the bounded
+stream/process continuation; its actual-source container gate remains distinct
+from production API, repository and consumer acceptance.
 
 ## Single-owner responsibilities
 
@@ -47,9 +50,9 @@ wire format is not a substitute for satisfying them.
 | --- | --- | --- |
 | Connection and artifacts | Exact client/keeper/init/image tuple; versions, transport authentication, typed errors and disconnect behavior | Existing bounded hello and immutable connection version are connected to one experimental owner; no authenticated production transport or released tuple |
 | Attempt and effect identity | Immutable attempt and purpose keys before every native effect, including preparation; lost acknowledgement reconciles the same attempt; workload starts only after the consumer's validated dispatch claim | Historical operation/fence fixture demonstrates one spawn and query/replay; no production attempt/preparation/claim codec is frozen |
-| Launch configuration | Validated command/args/environment, mounts and descriptor mapping, explicit host versus container paths; PID/FD alone grants no acquisition authority | Only the existing fixed synthetic `tree` child is supported |
-| Time and owner loss | Native acceptance of the selected clock/deadline, independent enforcement, stdin-first stop, reconnect cannot extend lifetime; unavailable Docker retains cleanup debt | Historical explicit termination only; autonomous production deadlines remain to implement |
-| Streams and completion | Ready/start failure, bounded finite I/O, partial-write accounting, EOF and exit; transport completion never means provider-semantic acceptance | Existing bounded framing/capture reused; init stream contract and delivery-unknown cases remain |
+| Launch configuration | Validated command/args/environment, mounts and descriptor mapping, explicit host versus container paths; PID/FD alone grants no acquisition authority | Guardian retains its fixed tree; init TEST has five closed synthetic modes, validated private descriptors and pipes established before spawn; general launch/mount codec remains unselected |
+| Time and owner loss | Native acceptance of the selected clock/deadline, independent enforcement, stdin-first stop, reconnect cannot extend lifetime; unavailable Docker retains cleanup debt | Init TEST retains one monotonic lifetime and observable cleanup debt; keeper/Docker autonomous deadlines and reconnect/recovery remain to implement |
+| Streams and completion | Ready/start failure, bounded finite I/O, partial-write accounting, EOF and exit; transport completion never means provider-semantic acceptance | Init TEST distinguishes original custody, exact kernel-pipe writes, queued output, unknown effect, original wait and cleanup debt; production stream/API freeze remains pending |
 | Query and recovery | Technical query and retained references; client launches/reattaches the single live/recovery owner; cleanup-only recovery cannot become a second launcher | Existing Guardian replay/query is observed; production bootstrap, exclusive recovery and durable Docker journal remain |
 | Release facts and authority | Resource identity mismatch refuses; a mount path is not delete authority; technical cleanup facts do not mint product truth or grants | Known disposable process identities are independently observed; production resource release receipts remain unimplemented |
 
@@ -58,7 +61,7 @@ provider output, arbitrary argv/environment or product authorization decisions.
 Public/native state must preserve unknown outcomes and cleanup debt rather than
 turning a timeout, disconnected pipe or durable terminal bit into proof of release.
 
-## What this executable fixture chooses
+## What the retained negotiated Guardian fixture chooses
 
 For this development test only, the existing NDJSON framing and hello codec are
 reused without a new parallel protocol. A first malformed, unsupported, oversized
@@ -83,15 +86,17 @@ lost response without a second launch, and observes the original process tree
 gone after explicit termination. No real LLM, provider account or secret is
 needed. This is not the full independently frozen N/N-1 response/streaming matrix.
 
-## Next coherent implementation slice
+## Init development acceptance and next production slice
 
-After this exact fixture is reviewed and its original hosted workflow qualifies
-the claimed scope, prepare the separate `custody-init` component and keep keeper
-as its sole outer physical owner. The smallest useful init slice is an actual
+The separate `init-fixture/` candidate implements this next development slice;
+its original hosted workflow must qualify the exact claimed scope before it is
+credited. Keeper remains the eventual sole outer physical owner. The slice is an actual
 synthetic child with inherited private control descriptors, bounded stdin/output
 and explicit start, partial-write, close-input, exit and wait observations under
 Tini. Use the accepted Rust/Linux/Docker direction; do not move keeper duties
-back into TypeScript or make init a replacement container engine.
+back into TypeScript or make init a replacement container engine. The
+[selected TEST vocabulary, bounds and six independent cases](init-fixture/README.md)
+are local acceptance inputs, not a production wire or artifact freeze.
 
 Before that slice's wire is frozen, native and Runtime owners must agree its
 concrete attempt/purpose envelope and phase semantics. Runtime's existing

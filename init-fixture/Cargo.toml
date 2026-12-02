@@ -1,0 +1,23 @@
+[package]
+name = "custody-init-fixture"
+version = "0.0.0-fixture"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+boundary-protocol = { path = "../fixture-oracle/crates/boundary-protocol" }
+libc = "=0.2.189"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.151"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[[bin]]
+name = "custody-init-fixture"
+path = "src/main.rs"

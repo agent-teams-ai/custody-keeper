@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Only an owned, disposable qualification container; no keeper implementation.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+native_init_root="$(mktemp -d "${RUNNER_TEMP:-/tmp}/custody-init-test.XXXXXXXX")"
+native_init_evidence="$PWD/evidence/init"
+native_init_container=''
+mkdir -p "$native_init_evidence" "$native_init_root/context" "$native_init_root/tini-config"
+cleanup() {
+  native_init_cleanup_status=$?
+  trap - EXIT
+  if test -n "$native_init_container"; then
+    if ! docker inspect "$native_init_container" > "$native_init_evidence/container-final.json"; then
+      native_init_cleanup_status=1
+    fi
+    if ! docker rm --force "$native_init_container" > "$native_init_evidence/container-removal.txt"; then
+      native_init_cleanup_status=1
+    fi
+  fi
+  rm -rf -- "$native_init_root"
+  exit "$native_init_cleanup_status"
+}
+trap cleanup EXIT
+
+native_init_tini_source='de40ad007797e0dcd8b7126f27bb87401d224240'
+git init -q "$native_init_root/tini-source"
+git -C "$native_init_root/tini-source" remote add origin https://github.com/krallin/tini.git
+git -C "$native_init_root/tini-source" fetch --depth=1 origin "$native_init_tini_source"
+git -C "$native_init_root/tini-source" checkout --detach FETCH_HEAD
+test "$(git -C "$native_init_root/tini-source" rev-parse HEAD)" = "$native_init_tini_source"
+printf '#define TINI_VERSION "0.19.0"\n#define TINI_GIT " - git.de40ad0"\n' > "$native_init_root/tini-config/tiniConfig.h"
+cc -std=gnu99 -Werror -Wextra -Wall -pedantic-errors -O2 -fstack-protector \
+  --param=ssp-buffer-size=4 -Wformat -D_FORTIFY_SOURCE=2 \
+  -I "$native_init_root/tini-config" -I "$native_init_root/tini-source/src" \
+  "$native_init_root/tini-source/src/tini.c" \
+  -Wl,-Bsymbolic-functions -Wl,-z,relro -Wl,-s -o "$native_init_root/context/tini"
+"$native_init_root/context/tini" --version | tee "$native_init_evidence/tini.txt"
+printf '%s\n' "$native_init_tini_source" >> "$native_init_evidence/tini.txt"
+cc --version >> "$native_init_evidence/tini.txt"
+cp "$native_init_root/tini-source/LICENSE" "$native_init_root/context/TINI-LICENSE"
+
+export CARGO_TARGET_DIR="$native_init_root/target"
+cargo +1.97.1 build --locked --manifest-path init-fixture/Cargo.toml
+cargo +1.97.1 test --locked --manifest-path init-fixture/Cargo.toml --no-run --message-format=json > "$native_init_root/build.jsonl"
+python3 - "$native_init_root/build.jsonl" "$native_init_root/context" <<'PY'
+import json, pathlib, shutil, sys
+messages = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines()]
+executables = [m["executable"] for m in messages if m.get("reason") == "compiler-artifact"
+               and m["target"]["name"] == "native_init" and m.get("executable")]
+if len(executables) != 1:
+    raise SystemExit("expected exactly the native integration-test binary")
+shutil.copy2(executables[0], pathlib.Path(sys.argv[2]) / "native-init-tests")
+PY
+cp "$CARGO_TARGET_DIR/debug/custody-init-fixture" "$native_init_root/context/"
+cp init-fixture/Dockerfile "$native_init_root/context/"
+(cd "$native_init_root/context" && sha256sum tini custody-init-fixture native-init-tests Dockerfile) > "$native_init_evidence/binaries-sha256.txt"
+
+# Resolve the selected development base once, then build by immutable digest.
+docker pull ubuntu:24.04
+native_init_base="$(docker image inspect ubuntu:24.04 --format '{{index .RepoDigests 0}}')"
+case "$native_init_base" in ubuntu@sha256:????????????????????????????????????????????????????????????????) ;;
+  *) printf 'Expected immutable Ubuntu fixture base: %s\n' "$native_init_base" >&2; exit 1 ;;
+esac
+printf '%s\n' "$native_init_base" > "$native_init_evidence/base-image.txt"
+docker image inspect "$native_init_base" > "$native_init_evidence/base-image.json"
+docker build --build-arg "BASE_IMAGE=$native_init_base" --iidfile "$native_init_root/image-id" "$native_init_root/context"
+native_init_image="$(cat "$native_init_root/image-id")"
+docker image inspect "$native_init_image" > "$native_init_evidence/image.json"
+docker version > "$native_init_evidence/docker-version.txt"
+native_init_container="$(docker create --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --memory 128m --pids-limit 64 --cpus 1 \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m --stop-timeout 3 "$native_init_image")"
+printf '%s\n' "$native_init_container" > "$native_init_evidence/container-id.txt"
+docker inspect "$native_init_container" > "$native_init_evidence/container-before.json"
+timeout --signal=TERM --kill-after=5s 90s docker start --attach "$native_init_container" 2>&1 | tee "$native_init_evidence/native-tests.log"
+native_init_status="$(docker wait "$native_init_container")"
+printf '%s\n' "$native_init_status" > "$native_init_evidence/container-exit.txt"
+test "$native_init_status" = '0'
+python3 - "$native_init_evidence/native-tests.log" <<'PY'
+import pathlib, sys
+expected = 'test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
+    raise SystemExit('the selected six-case native profile did not complete without skips')
+PY
+test -z "$(git status --porcelain=v1 --untracked-files=no)"

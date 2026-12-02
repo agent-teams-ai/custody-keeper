@@ -1,0 +1,129 @@
+# Bounded native init TEST slice
+
+This separate Rust development subject implements the six init acceptance
+boundaries in [NATIVE-CONTRACT.md](../NATIVE-CONTRACT.md). It runs under real Tini,
+launches only fixed synthetic children, and owns one original child handle and
+process group. It adds no production client, keeper journal, Runtime adapter,
+execution profile or frozen wire API. Guardian source and its original lock and
+toolchain remain unchanged; only its existing hello codec is reused here.
+
+## Chosen development boundary
+
+The controller passes one connected AF_UNIX stream as inherited descriptor 3.
+Init checks the socket type, domain, peer uid and connected state and establishes
+CLOEXEC before any child exists. The uid check is a disposable-fixture constraint,
+not a production transport authentication scheme. A single stdout diagnostic
+identifies init itself; the independent test verifies its PPid and executable
+against the retained Tini process handle. That line conveys no launch readiness.
+
+The existing hello acknowledgement must be completely written before Start can
+be dispatched. Partial or blocked acknowledgement writes do not open that barrier.
+Start must be a complete, typed bounded frame. Its attempt, purpose, closed mode,
+lifetime and eventual success/refusal are retained; configuration is validated
+before pipe preparation or spawn. All three
+pipes are bounded **before** spawn; parent ends are nonblocking and child ends
+remain blocking. Start returns success only after the original process and pipes
+are owned. Repeating the same configuration returns the original result, including
+failure; a conflicting configuration refuses. Lost readiness does not launch again.
+
+The only purpose is `synthetic-workload`. Allowed modes are `echo`, `hold`, `flood`,
+`tree`, and `ignore_eof`; there is no arbitrary executable, environment, mount or
+workspace input. This connection has no reconnect/listen/reattach path. A later
+keeper must reconcile its original attempt, not treat this test as a generic RPC
+or a second launcher.
+
+| Boundary | Development limit or observation |
+| --- | --- |
+| Frame | Existing 64 KiB hello limit also bounds the request buffer |
+| Input | At most eight immutable request payloads, 16 KiB retained in total; one pending write |
+| OS pipes | Each is configured and verified at 4096 bytes before spawn |
+| Output | At most 8 KiB per stream is selected for control delivery; remaining kernel pipe bytes can be discarded only during cleanup |
+| Control queue | At most 16 KiB retained serialized frames, including already written prefixes of incomplete frames |
+| Control socket | Requested 4096-byte send/receive buffers; actual values must be positive and at most Linux's doubled 8192-byte bound |
+| Lifetime | One monotonic acceptance instant; selected 100–5000 ms lifetime; at most two seconds to launch |
+| Stop | Close original stdin first, attempt TERM after 100 ms, KILL after 200 ms; selected cleanup budget 20–1000 ms |
+
+`pipe_written_bytes` means bytes accepted by the original kernel pipe. It does
+not mean child consumption, provider acceptance or an external effect. Input
+replay compares retained exact bytes and the original request ID; a changed
+payload refuses, and no ambiguous write is automatically replayed. The emitted
+`effect_outcome` remains `unknown`. Retained input bytes never enter the diagnostic
+report. `stdout_queued_bytes` and `stderr_queued_bytes` mean selected control-queue
+bytes, not delivery or consumption. The incomplete-delivery flag only accumulates;
+peer loss, discarded output and undrained frames cannot be turned back into a
+complete-delivery observation.
+
+`signals_attempted` records attempts, including a possible ESRCH, rather than
+proof of delivery. Init retains the unreaped original root through its final group
+signal, then calls the original `Child` wait. No signal is sent using that numeric
+identity after reaping. Group absence is an additional observation, not a substitute
+for wait. Tini reaps the deliberately orphaned synthetic descendant. This closed
+group fixture does not qualify a hostile process that escapes the group.
+
+Deadline checks continue while control reads, control writes or child output are
+stalled. Controller death/EOF starts cleanup without replacing the accepted clock.
+Close-input alone does not establish exit or release. If cleanup cannot establish
+original wait, group absence and stream closure within its budget, init emits
+`cleanup_debt: true` and exits 2. The outer keeper remains responsible for that
+holder; process exit or a transport failure cannot mint a successful release.
+
+## Six native cases and one transport unit case
+
+The client uses literal JSON instead of importing the owner's request DTOs.
+It independently checks actual PPid, executable, process birth and descriptors,
+holds pidfds for only its known subjects and retains the original Tini handle.
+
+| Case | Positive and refusing evidence |
+| --- | --- |
+| `a01` | Invalid hello/configuration and missing private descriptor launch nothing; real EMFILE during pre-spawn pipe setup remains the same failure on replay. A saturated ACK channel owns no child pipes; the paired permitted launch in that same init establishes exactly three pipes and a real child. |
+| `a02` | Actual echo through owned pipes, control FD absent from the child, same PID/birth on replay, changed launch refuses, original handle joins. |
+| `a03` | A stalled reader admits exactly 4096 of 16384 bytes; replay preserves one input, changed bytes refuse, another pending input refuses. Peer loss retains partial bytes and unknown effect, then joins the original child. |
+| `a04` | Oversized input refuses without a write. A non-reading controller and flooding child cannot grow the queue/output beyond the selected limits or block deadline/signal/wait progress. |
+| `a05` | Close-input reports neither wait nor release; root observes EOF and exits 0, while the owned descendant still requires group signals and actual Tini reaping. |
+| `a06` | Repeated Start does not reset the accepted deadline. A real sole-controller process is killed; a deliberately insufficient cleanup budget retains a live original holder and observable debt. |
+
+The separate short-write unit case drives a writer one byte at a time, including
+WouldBlock and BrokenPipe, and refuses to release the hello barrier before its
+last byte. Native tests do not synthesize pipe capacities, process exit, wait,
+Tini, or cleanup success. The negative `a06` case uses a separately logged pidfd
+TEST rescue **after** original init/Tini exit; the debt report remains unchanged.
+Failure cleanup follows that same original-owner-first order and cannot turn a
+failed assertion into PASS.
+
+## Execute and interpret evidence
+
+From the repository root, with the retained Rust 1.97.1 toolchain:
+
+```sh
+cargo +1.97.1 fmt --manifest-path init-fixture/Cargo.toml --all -- --check
+cargo +1.97.1 clippy --locked --manifest-path init-fixture/Cargo.toml --all-targets -- -D warnings
+cargo +1.97.1 test --locked --manifest-path init-fixture/Cargo.toml --bins
+bash scripts/run-init-container.sh
+```
+
+The container runner builds upstream Tini v0.19.0 at exact source
+`de40ad007797e0dcd8b7126f27bb87401d224240`, retains its license and compiler identity,
+and records binary hashes. It resolves `ubuntu:24.04` once and builds by the actual
+immutable digest. The actual image/container IDs and inspected configuration are
+retained: uid/gid 65532, no network, read-only root, all capabilities dropped,
+no-new-privileges, 128 MiB memory, 64 pids, one CPU, 32 MiB noexec tmpfs. Only the
+job-owned container is removed. This is a disposable TEST profile; the production
+keeper/init/client/image tuple remains unselected.
+
+The additive workflow retains the original Guardian job. For PRs, only the exact
+base revision's selector may skip init; first adoption without that selector runs
+the full lane. Selection records the actual checkout SHA/tree and event. A PR
+checkout that is neither its exact head nor a merge of its exact base/head forces
+the full lane; an old event cannot authorize omission on a different subject.
+The complete diff includes deleted and renamed inputs. Only the
+explicit README/license prose map may skip; contracts, source, pins, Dockerfile,
+workflow, tests, selector and unknown paths select the lane. Main/dispatch always
+run it. The always-evaluated final gate rejects failed/cancelled/missing work and
+unexpected skips. This workflow gate does not establish required-check enforcement.
+
+Local process-only runs with `NATIVE_INIT_TINI=/absolute/path/to/the/pinned/tini`
+can exercise `cargo ... test -- --test-threads=1 --nocapture`; they cannot claim
+the Docker profile. Hosted acceptance belongs to the original run and attempt
+for the exact published source and retained image/runner identities. Repository
+bootstrap, native Foundation adapter, production admission and Runtime/LMU
+consumer E2E remain separate prerequisites.
