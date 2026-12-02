@@ -275,6 +275,41 @@ source/receipts are owned by
 Local compile/process checks are preparation. Separately logged TEST rescue
 never repairs a failed assertion or qualifies this candidate.
 
+## Versioned host client TEST
+
+The native-owned [TypeScript development consumer](../client-fixture/) uses the
+existing inherited host descriptor and keeper; it adds no second Docker owner.
+Its explicit fixture-only hello must match version, profile, original
+attempt/purpose, exact parsed configuration SHA-256 and create-new versus
+cleanup-only mode. Reading and fully
+writing its ACK share a two-second budget, with a 4 KiB hello limit. This
+negotiation now precedes journal allocation, recovery admission and Docker
+discovery. Existing Rust callers use independent literal wire data.
+
+Four additional native functions execute 19 pre-acquisition process controls,
+including real FIFO-configuration refusal, EPIPE on ACK, no-hello EOF, bounded
+incomplete input, identity and
+version refusals, missing recovery state and a fully written but unread ACK.
+The last case proves that a consumer's missing ACK does not mean that the
+original key remains unspent. Its optional original journal is retained only
+when the actual clock domain permits one; an allocated namespace with an early
+failure remains spent. These controls supply no Docker target and do not claim
+Docker or production authentication evidence.
+
+The prepared message reports the original native monotonic sample and clock
+identity. The TS consumer derives its first deadline once; delayed dispatch
+cannot renew it. Later requests and observations retain the selected protocol
+version. Existing carrier tests also reject a changed version, repeated hello,
+legacy unwrapped request and unknown envelope fields before workload execution.
+
+The same hosted job installs the exact Node 24.22.3, pnpm 11.25.0 and strict
+TypeScript 7.0.2 TEST closure. It then runs an isolated packed consumer through
+the actual keeper/init and built Docker image. The contract/client packages,
+native artifacts, raw observations and original process waits are recorded
+separately from the retained Rust campaign. See the
+[reviewed owner contract](../NATIVE-CONTRACT.md#native-owned-typescript-development-consumer)
+and the native-owner PR for the exact source and executed result.
+
 ## Execute and interpret evidence
 
 From the repository root, with the retained Rust 1.97.1 toolchain:
@@ -283,6 +318,8 @@ From the repository root, with the retained Rust 1.97.1 toolchain:
 cargo +1.97.1 fmt --manifest-path init-fixture/Cargo.toml --all -- --check
 cargo +1.97.1 clippy --locked --manifest-path init-fixture/Cargo.toml --all-targets -- -D warnings
 cargo +1.97.1 test --locked --manifest-path init-fixture/Cargo.toml --bins
+pnpm --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+pnpm --dir client-fixture check
 bash scripts/run-init-container.sh
 ```
 
@@ -298,12 +335,15 @@ keeper/init/client/image tuple remains unselected.
 Host cases use that same image/profile with interactive stdin and the explicit
 init entrypoint. Their binaries, original identities, independent observations
 and negative reports are retained under `evidence/init/keeper/` in the existing
-init artifact. The runner requires eight original-child IO controls, eight Unix
-relay controls, six unchanged native init cases and nine host keeper functions,
-each with zero skips. The host campaign has an aggregate 600-second harness
+init artifact. The runner requires four client-negotiation functions (19
+original process controls), eight original-child IO controls, eight Unix relay
+controls, six unchanged native init cases and nine host keeper functions,
+each with zero skips, followed by the packed TS consumer on the same actual
+native tuple. The host campaign has an aggregate 600-second harness
 ceiling, including a deliberate 30-second expired-preparation window; relay
 controls have 60 seconds and original-child controls 20 seconds. These suite
-ceilings do not extend command, hello, workload or cleanup authority. The
+ceilings do not extend command, hello, workload or cleanup authority. Client
+negotiation controls have a separate 30-second suite ceiling. The
 existing 15-minute init job remains the outer gate. No extra unfiltered job or selector is introduced. The existing
 selector's input map covers `init-fixture/**` and this runner; the current
 bootstrap PR conservatively runs FULL because its actual base has no selector.
@@ -325,4 +365,4 @@ can exercise `cargo ... test --test native_init -- --test-threads=1 --nocapture`
 the Docker profile. Hosted acceptance belongs to the original run and attempt
 for the exact published source and retained image/runner identities. Repository
 bootstrap, native Foundation adapter, production admission and Runtime/LMU
-consumer E2E remain separate prerequisites.
+product-consumer E2E remain separate prerequisites.

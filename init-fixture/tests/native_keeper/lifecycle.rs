@@ -199,7 +199,7 @@ fn journal(f: &Fixture) -> Value {
     )
 }
 fn refuse_live_reopen(f: &Fixture, label: &str) {
-    let (owner, client) = UnixStream::pair().unwrap();
+    let (owner, mut client) = UnixStream::pair().unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_custody-keeper-fixture"));
     cmd.arg("--config")
         .arg(f.root.join("config.json"))
@@ -211,6 +211,12 @@ fn refuse_live_reopen(f: &Fixture, label: &str) {
     inherited(&mut cmd, &owner);
     let mut child = cmd.spawn().unwrap();
     drop(owner);
+    acknowledge_client(
+        &mut client,
+        f.root.file_name().unwrap().to_str().unwrap(),
+        false,
+        &f.root.join("config.json"),
+    );
     let status = wait_child(&mut child, Duration::from_secs(3));
     drop(client);
     assert!(!status.success());

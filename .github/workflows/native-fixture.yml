@@ -117,6 +117,27 @@ jobs:
           cargo +1.97.1 fmt --manifest-path init-fixture/Cargo.toml --all -- --check 2>&1 | tee evidence/init/format.log
           cargo +1.97.1 clippy --locked --manifest-path init-fixture/Cargo.toml --all-targets -- -D warnings 2>&1 | tee evidence/init/clippy.log
           cargo +1.97.1 test --locked --manifest-path init-fixture/Cargo.toml --bins 2>&1 | tee evidence/init/short-write-test.log
+      - name: Select exact development-consumer Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: '24.22.3'
+      - name: Select exact development-consumer pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4
+        with:
+          version: '11.25.0'
+          run_install: false
+      - name: Install and strictly check the packed development consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v24.22.3'
+          test "$(pnpm --version)" = '11.25.0'
+          {
+            node --version
+            pnpm --version
+            pnpm --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+            pnpm --dir client-fixture check
+          } 2>&1 | tee evidence/init/client-tooling.log
       - name: Execute actual bounded Docker and Tini profile
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         shell: bash

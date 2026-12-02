@@ -1,4 +1,5 @@
 //! Closed host TEST owner with one original intent and cleanup-only recovery.
+mod client_protocol;
 mod docker;
 mod identity_reader;
 mod io;
@@ -11,7 +12,7 @@ pub use io_probe::run as run_child_io_probe;
 use journal::{Journal, Point};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self as stdio, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -97,6 +98,12 @@ enum Request {
     Query,
     Stop,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClientRequest {
+    protocol_version: u16,
+    request: Request,
+}
 fn save(root: &Path, name: &str, value: &Value) -> stdio::Result<()> {
     let bytes = serde_json::to_vec_pretty(value)?;
     if bytes.len() > FRAME_LIMIT {
@@ -110,9 +117,21 @@ fn save(root: &Path, name: &str, value: &Value) -> stdio::Result<()> {
     file.write_all(&bytes)?;
     file.write_all(b"\n")
 }
-fn load(path: &Path) -> stdio::Result<Config> {
+fn load(path: &Path) -> stdio::Result<(Config, String)> {
+    // Refuse special files before a potentially blocking read. The caller's
+    // pathname preflight cannot establish the identity of this reopened file.
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > 8192 {
+        return Err(stdio::Error::other(
+            "bounded_regular_configuration_required",
+        ));
+    }
     let mut bytes = Vec::new();
-    File::open(path)?.take(8193).read_to_end(&mut bytes)?;
+    file.take(8193).read_to_end(&mut bytes)?;
     if bytes.len() > 8192 {
         return Err(stdio::Error::other("configuration_limit"));
     }
@@ -143,7 +162,8 @@ fn load(path: &Path) -> stdio::Result<Config> {
     {
         return Err(stdio::Error::other("closed_reservation_ack_fault_required"));
     }
-    Ok(config)
+    // Bind the exact bytes actually parsed, never a second pathname read.
+    Ok((config, journal::bytes_fingerprint(&bytes)))
 }
 struct Session {
     permit: Option<Box<Permit>>,
@@ -207,7 +227,9 @@ impl Session {
         }
     }
     fn send(&mut self, value: &Value) {
-        if !self.frontend_connected || self.frontend.json(value).is_err() {
+        let mut value = value.clone();
+        value["protocol_version"] = json!(client_protocol::VERSION);
+        if !self.frontend_connected || self.frontend.json(&value).is_err() {
             self.frontend_incomplete = true;
         }
     }
@@ -270,8 +292,14 @@ impl Session {
         if self.commands > 64 {
             return Err(stdio::Error::other("frontend_command_limit"));
         }
-        let request = match serde_json::from_value::<Request>(value) {
-            Ok(request) => request,
+        let request = match serde_json::from_value::<ClientRequest>(value) {
+            Ok(envelope) if envelope.protocol_version == client_protocol::VERSION => {
+                envelope.request
+            }
+            Ok(_) => {
+                self.refuse("client_protocol_version_mismatch");
+                return Ok(());
+            }
             Err(_) => {
                 self.refuse("invalid_request");
                 return Ok(());
@@ -521,8 +549,13 @@ impl Session {
             }
             if self.hello && self.init_pid.is_some() && !self.prepared && self.stop_ms.is_none() {
                 self.prepared = true;
-                self.send(&json!({"kind":"prepared","binding":binding,"init_pid":self.init_pid,
-                    "clock":"CLOCK_MONOTONIC","time_namespace":clock::time_namespace()?,"keeper_pid":std::process::id(),"attach_cli_pid":child.child.id()}));
+                self.send(
+                    &json!({"kind":"prepared","binding":binding,"init_pid":self.init_pid,
+                    "clock":"CLOCK_MONOTONIC","time_namespace":clock::time_namespace()?,
+                    "clock_observation":{"clock":"CLOCK_MONOTONIC","boot_id":clock::boot_id()?,
+                        "time_namespace":clock::time_namespace()?,"observed_ms":clock::now_ms()?},
+                    "keeper_pid":std::process::id(),"attach_cli_pid":child.child.id()}),
+                );
             }
             if let Some(status) = child.poll()?
                 && self.stdout.eof
@@ -783,8 +816,17 @@ pub fn run() -> stdio::Result<()> {
             "explicit_test_configuration_and_fd_required",
         ));
     }
-    let config = load(Path::new(&args[1]))?;
+    let (config, configuration_sha256) = load(Path::new(&args[1]))?;
     let mut control = Control::inherited(3)?;
+    // Full native ACK write precedes allocation, recovery lock admission and
+    // Docker discovery/effects. A client's missing ACK remains ambiguous: the
+    // native owner may already have written it and acquired the original key.
+    client_protocol::negotiate(
+        &mut control,
+        &config.attempt,
+        config.recovery.is_some(),
+        &configuration_sha256,
+    )?;
     let identity = config_identity(&config);
     if config.recovery.is_some() {
         return recover(&config, &identity);

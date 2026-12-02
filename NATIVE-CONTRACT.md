@@ -361,6 +361,93 @@ Their synthetic results do not replace real Docker qualification. Parent-death
 implementation follows the narrow [Linux creating-thread semantics](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html)
 and [Rust pre-exec constraints](https://doc.rust-lang.org/std/os/unix/process/trait.CommandExt.html).
 
+## Native-owned TypeScript development consumer
+
+This next increment supplies a **versioned development fixture**, consumed from
+the separate contract and client packages under [client-fixture/](client-fixture/).
+It qualifies the missing TypeScript → keeper → init → Docker path on the same
+closed synthetic profile. It does not select a generic production launch codec,
+Linux execution profile, public package, native release tuple or fallback.
+The native owner retains the wire and implementation; Runtime's seven ports do
+not change. The nested JavaScript workspace supports these real TEST packages
+and does not convert the root Rust repository's pending bootstrap into admission.
+
+### Reviewed increment and acceptance
+
+The implementation review on 2026-12-02 covered ownership, pre-acquisition
+negotiation, independent clocks, original-attempt uncertainty, bounded transport
+and packaging. A separate Runtime integration review required the unread-ACK
+case below and rejected forwarding `performance.now()` as a native deadline.
+These are engineering reviews of this TEST increment, not acceptance of the
+product's Linux profile or a frozen production API.
+
+| Ordered change | Independent acceptance |
+| --- | --- |
+| Native negotiation before any journal allocation, recovery admission or Docker observation/effect | Literal-wire mismatch, command-before-hello, EOF, oversized/unfinished frame and actual failed ACK leave the namespace unallocated. Recovery negotiates the original key and cannot create it. |
+| One explicitly fixture-only protocol/version and original attempt/purpose/mode | The kernel-checked inherited TEST descriptor is still required. Unknown fields, another profile/mode, unsupported version and production selection refuse. Later commands carry the selected version; there is no legacy fallback. |
+| Original native clock observation and one workload deadline | The prepared response reports its real `CLOCK_MONOTONIC` sample, boot and time namespace. A consumer derives one deadline from that original sample; delayed admission refuses and neither query nor reconnect renews it. |
+| Bounded native-owned TypeScript contract/client packages | Strict TypeScript 7.0.2, compiled ESM/declarations, isolated packed consumer, bounded raw framing and application queues, exact artifact hashes and an explicit development-only selection. No Runtime/GM/PG/provider dependency and no copied native custody. |
+| Actual original-child and Docker consumer sequence | Preserve the original keeper handle and distinct wait/init/removal/debt facts; execute echo, lost-reply reconciliation without another launch, partial input without replaying the unknown suffix, exclusive recovery and keeper-crash cleanup-only recovery. Original native reports remain evidence, not product receipts. |
+| Existing native regressions | All retained Guardian/init/IO/relay/keeper functions still execute; the 30 original Docker attempt census remains separate from the new client controls and consumer attempts. |
+
+The chosen inherited-channel development contract reuses the selected keeper.
+Its estimated incremental scope is 0 production LOC, 700–1,200 TypeScript TEST
+LOC and 250–450 Rust TEST/integration LOC, excluding tooling and documentation;
+1.5–3 focused engineer-days. Confidence/reliability/complexity are 9/8/5 out of
+10 for this bounded scope, not measured availability or a delivery promise.
+The production generic contract is a separate viable follow-up requiring the
+joint profile, transport/authentication, artifact compatibility and release
+decisions below. Adding a second Runtime client or relabelling the old Rust-only
+campaign would not exercise the missing consumer boundary.
+
+The completed source candidate was counted separately on 2026-12-02, retaining
+those original estimates: 0 production LOC; 711 TypeScript lines in the TEST
+contract/client, 441 in the external consumer and 303 in independent boundary
+tests, plus 187 in qualification tooling (1,642 total). The native Rust change
+adds 597 lines and removes 15, including the independent literal-wire controls
+and config-file/FIFO refusal. These are physical source-line counts, including
+comments and blank lines; generated files, locks and documentation are excluded.
+The increase over the estimate was reviewed with the original-attempt,
+configuration binding, bounded-input and isolated-package controls retained.
+Neither this count nor local preparation closes the original hosted E2E gate.
+
+### Negotiation and uncertainty
+
+`custody-keeper-client-fixture` version 1 uses the already-owned inherited
+AF_UNIX descriptor. The kernel descriptor acquisition and same-UID peer check
+are its selected local TEST boundary; a serialized FD number alone grants no
+authority, and no hostile same-UID or production transport-authentication claim
+follows. A hello is at most 4 KiB including its newline; reading and fully writing
+the ACK share one two-second budget. No attempt state is opened before that
+native write completes. The hello/ACK also bind the SHA-256 of the exact bounded
+configuration bytes that native parsed; no second pathname read may supply that hash. The native
+loader opens a nonblocking, no-follow descriptor and requires an actual regular
+file before its bounded read; an original FIFO input is independently refused.
+The next command is a closed versioned envelope.
+
+A native failed or incomplete ACK write prevents allocation. **A consumer that
+did not receive the complete ACK cannot infer that no allocation happened**:
+the native owner may already have fully written it and spent the original key.
+The independent unread-ACK case observes precisely this ordering. Preserve the
+same attempt and its uncertainty; never manufacture a new attempt to hide the
+missing acknowledgement. Native exclusion and cleanup-only recovery still own
+re-entry. The hello grants neither workload dispatch nor release.
+
+The prepared monotonic sample is the original budget base, not wall time and
+not a new lifetime on each query. JavaScript's clock may bound the consumer's
+local wait only. The existing native preparation and workload rechecks remain
+immediately before their actual effects, including after held ACKs.
+
+Terminal `report.json` and recovery reports remain bounded, original native
+TEST observations at the known evidence root after the original process wait.
+A process `close`, transport EOF or successfully parsed file cannot fill in an
+unknown init/wait/removal fact. The consumer validates and preserves those axes;
+it does not turn them into Runtime permission or product truth.
+
+Exact source, package/binary/image inputs, original hosted run and executed
+counts belong to the existing native-owner PR. Local compilation and this
+reviewed plan are not that hosted qualification.
+
 ## Consumer work that remains separate
 
 The current ordinary Runtime profile is explicitly

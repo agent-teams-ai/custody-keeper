@@ -36,6 +36,14 @@ cleanup-only crash recovery and real Docker fault scenarios. Continue from the
 and [lifecycle test matrix](init-fixture/README.md#additive-host-keeper-carrier-test--candidate).
 The native-owner PR records the exact source and its executed qualification.
 
+The additive [TypeScript development consumer](client-fixture/) supplies the
+next native-owned contract/client fixture and isolated packed consumer. Its
+versioned handshake precedes keeper allocation; the actual Docker run keeps
+original attempt, clock, partial-input and cleanup facts. Follow the
+[reviewed increment](NATIVE-CONTRACT.md#native-owned-typescript-development-consumer)
+for its acceptance and limits. A development client and passing fixture do not
+select a production client, Linux profile, artifact release or Runtime adapter.
+
 ## Ownership
 
 The accepted [Runtime native coordination contract](https://github.com/agent-teams-ai/agent-runtime/blob/1490d08913e9be09e9fd161e033d705c8fd0652c/docs/architecture/agent-runtime-architecture-program-plan.md#native-team-coordination-contract-native-integration)
@@ -183,11 +191,11 @@ development fixtures. Negotiated header behavior does not establish the complete
 independently frozen N/N-1 production client/server matrix. No production package
 or Runtime adapter may select this binary as a fallback.
 
-The init stream/process candidate has its own
-[six-case acceptance and exact TEST image evidence](init-fixture/README.md).
-After its source review and genuine hosted qualification, continue the same native
-lane with the keeper Docker/journal/deadline slice described in
-[NATIVE-CONTRACT.md](NATIVE-CONTRACT.md). Runtime ordinary Linux
+The init stream/process and keeper journal/recovery candidate have their
+[native acceptance and exact TEST image evidence](init-fixture/README.md).
+Continue from the current native-owner PR and the
+[TypeScript consumer increment](NATIVE-CONTRACT.md#native-owned-typescript-development-consumer)
+without repeating the completed keeper recovery implementation. Runtime ordinary Linux
 profile, credential mapping and authority receipts remain separate owner work.
 H2's application-controlled continuing-turn loop belongs to its Host; this native
 fixture neither implements that loop nor requires an LLM call.

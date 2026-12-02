@@ -66,6 +66,11 @@ relay_io = [m["executable"] for m in messages if m.get("reason") == "compiler-ar
 if len(relay_io) != 1:
     raise SystemExit("expected exactly the private Unix relay control binary")
 shutil.copy2(relay_io[0], pathlib.Path(sys.argv[3]) / "relay-io-tests")
+client_protocol = [m["executable"] for m in messages if m.get("reason") == "compiler-artifact"
+                   and m["target"]["name"] == "native_client_protocol" and m.get("executable")]
+if len(client_protocol) != 1:
+    raise SystemExit("expected exactly the native client negotiation test binary")
+shutil.copy2(client_protocol[0], pathlib.Path(sys.argv[3]) / "native-client-protocol-tests")
 PY
 cp "$CARGO_TARGET_DIR/debug/custody-init-fixture" "$native_init_root/context/"
 cp init-fixture/Dockerfile "$native_init_root/context/"
@@ -73,6 +78,22 @@ cp init-fixture/Dockerfile "$native_init_root/context/"
 (cd "$CARGO_TARGET_DIR/debug" && sha256sum custody-keeper-fixture custody-controller-fixture custody-daemon-relay-fixture) > "$native_init_evidence/keeper/binaries-sha256.txt"
 (cd "$native_init_root" && sha256sum native-keeper-tests) >> "$native_init_evidence/keeper/binaries-sha256.txt"
 (cd "$native_init_root" && sha256sum native-child-io-tests relay-io-tests) >> "$native_init_evidence/keeper/binaries-sha256.txt"
+(cd "$native_init_root" && sha256sum native-client-protocol-tests) >> "$native_init_evidence/keeper/binaries-sha256.txt"
+
+# Literal-wire original keeper processes qualify the pre-acquisition boundary.
+# They do not supply a Docker target or replace the actual consumer E2E below.
+export CUSTODY_CLIENT_PROTOCOL_EVIDENCE="$native_init_evidence/client-protocol"
+mkdir -m 0700 "$CUSTODY_CLIENT_PROTOCOL_EVIDENCE"
+timeout --signal=KILL 30s "$native_init_root/native-client-protocol-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/client-protocol.log"
+python3 - "$native_init_evidence/client-protocol.log" "$CUSTODY_CLIENT_PROTOCOL_EVIDENCE" <<'PYCLIENTPROTOCOL'
+import json, pathlib, sys
+expected = 'test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
+    raise SystemExit('the four native client negotiation functions did not complete without skips')
+reports = list(pathlib.Path(sys.argv[2]).glob('*/protocol-result.json'))
+if len(reports) != 19 or not all(isinstance(json.loads(path.read_text()), dict) for path in reports):
+    raise SystemExit('expected nineteen original pre-acquisition keeper observations')
+PYCLIENTPROTOCOL
 
 # Real keeper main-thread processes exercise original-handle I/O before Docker.
 # These replace the two former worker-thread capture units, preserving their
@@ -149,6 +170,8 @@ case "$NATIVE_KEEPER_ENDPOINT" in unix:///*) ;;
 esac
 export NATIVE_KEEPER_IMAGE="$native_init_image"
 export NATIVE_KEEPER_EVIDENCE="$native_init_evidence/keeper"
+export NATIVE_KEEPER_EXECUTABLE="$CARGO_TARGET_DIR/debug/custody-keeper-fixture"
+export NATIVE_KEEPER_INIT_EXECUTABLE="$CARGO_TARGET_DIR/debug/custody-init-fixture"
 # Aggregate TEST ceiling only: 30 keeper attempts, six lifecycle functions plus
 # the original eight carrier scenarios, independent readback and a real 30s
 # expired-preparation recovery window. Per-command 3s, hello 2s, workload <=5s
@@ -160,4 +183,5 @@ expected = 'test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filter
 if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
     raise SystemExit('the nine-function real host keeper profile did not complete without skips')
 PY
+pnpm --dir client-fixture qualify 2>&1 | tee "$native_init_evidence/keeper/ts-client-qualification.log"
 test -z "$(git status --porcelain=v1 --untracked-files=no)"

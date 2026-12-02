@@ -2,6 +2,7 @@
 //! No daemon mock, provider, user workspace, or production transport claim.
 #![cfg(target_os = "linux")]
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -46,6 +47,47 @@ fn wait_json(path: &Path, timeout: Duration) -> Value {
         );
         std::thread::sleep(Duration::from_millis(2));
     }
+}
+// Literal independent frontend contract; no production encoder is reused.
+fn client_hello(attempt: &str, recovery: bool, path: &Path) -> Value {
+    json!({"kind":"keeper_client_hello","schema":"custody-keeper-client-fixture",
+        "versions":[1],"selection":"development-fixture","profile":"closed-native-keeper-test-v2",
+        "attempt":attempt,"purpose":"synthetic-workload",
+        "mode":if recovery { "cleanup_only_recovery" } else { "create_new" },
+        "configuration_sha256":Sha256::digest(fs::read(path).unwrap()).iter().map(|byte| format!("{byte:02x}")).collect::<String>()})
+}
+fn acknowledge_client(socket: &mut UnixStream, attempt: &str, recovery: bool, path: &Path) {
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    socket
+        .set_write_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut bytes = serde_json::to_vec(&client_hello(attempt, recovery, path)).unwrap();
+    bytes.push(b'\n');
+    socket.write_all(&bytes).unwrap();
+    let mut frame = Vec::new();
+    loop {
+        let mut byte = [0];
+        socket.read_exact(&mut byte).unwrap();
+        frame.push(byte[0]);
+        assert!(frame.len() <= 4096);
+        if byte[0] == b'\n' {
+            break;
+        }
+    }
+    let ack: Value = serde_json::from_slice(&frame).unwrap();
+    assert_eq!(ack["kind"], "keeper_client_hello_ack");
+    assert_eq!(ack["protocol_version"], 1);
+    assert_eq!(ack["attempt"], attempt);
+    assert_eq!(
+        ack["mode"],
+        if recovery {
+            "cleanup_only_recovery"
+        } else {
+            "create_new"
+        }
+    );
 }
 fn wait_child(child: &mut Child, timeout: Duration) -> std::process::ExitStatus {
     let until = Instant::now() + timeout;
@@ -234,11 +276,11 @@ impl Fixture {
         config["recovery_hold_lock"] = json!(hold_lock);
         let path = self.root.join(format!("recovery-{label}-config.json"));
         fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
-        let (owner, client) = UnixStream::pair().unwrap();
+        let (owner, mut client) = UnixStream::pair().unwrap();
         let mut command = Command::new(env!("CARGO_BIN_EXE_custody-keeper-fixture"));
         command
             .arg("--config")
-            .arg(path)
+            .arg(&path)
             .args(["--control-fd", "3"])
             .env_clear()
             .stdin(Stdio::null())
@@ -247,6 +289,12 @@ impl Fixture {
         inherited(&mut command, &owner);
         let child = command.spawn().unwrap();
         drop(owner);
+        acknowledge_client(
+            &mut client,
+            config["attempt"].as_str().unwrap(),
+            true,
+            &path,
+        );
         Recovery {
             root: self.root.join(format!("recovery-{label}")),
             child,
@@ -327,7 +375,7 @@ impl Fixture {
             .unwrap(),
         )
         .unwrap();
-        Self {
+        let mut fixture = Self {
             keeper,
             controller,
             input,
@@ -339,9 +387,18 @@ impl Fixture {
             endpoint,
             id: None,
             finished: false,
-        }
+        };
+        fixture.send_wire(&client_hello(case, false, &path));
+        let ack = fixture.next();
+        assert_eq!(ack["kind"], "keeper_client_hello_ack");
+        assert_eq!(ack["protocol_version"], 1);
+        assert_eq!(ack["attempt"], case);
+        fixture
     }
     fn send(&mut self, value: &Value) {
+        self.send_wire(&json!({"protocol_version":1,"request":value}));
+    }
+    fn send_wire(&mut self, value: &Value) {
         let mut bytes = serde_json::to_vec(value).unwrap();
         bytes.push(b'\n');
         let until = Instant::now() + Duration::from_secs(3);
@@ -435,6 +492,18 @@ impl Fixture {
     }
     fn prepared(&mut self) -> Value {
         let value = self.matching(|value| value["kind"] == "prepared");
+        assert_eq!(value["protocol_version"], 1);
+        assert_eq!(value["clock_observation"]["clock"], "CLOCK_MONOTONIC");
+        assert_eq!(
+            value["clock_observation"]["boot_id"],
+            value["binding"]["daemon"]["peer"]["boot_id"]
+        );
+        assert_eq!(
+            value["clock_observation"]["time_namespace"],
+            value["time_namespace"]
+        );
+        let sample = value["clock_observation"]["observed_ms"].as_u64().unwrap();
+        assert!(sample > 0 && sample <= now());
         self.id = Some(
             value["binding"]["container_id"]
                 .as_str()
@@ -710,6 +779,22 @@ impl Drop for Fixture {
 fn b01_real_carrier_identity_handshake_and_late_start_refusals() {
     let mut fixture = Fixture::start("carrier-positive", "echo", None);
     let prepared = fixture.prepared();
+    let denied = fixture.permit(&prepared, 2000);
+    fixture.send_wire(&json!({"protocol_version":2,"request":denied}));
+    let refusal = fixture.matching(|value| value["kind"] == "refused");
+    assert_eq!(refusal["protocol_version"], 1);
+    assert_eq!(refusal["reason"], "client_protocol_version_mismatch");
+    for invalid in [
+        client_hello("carrier-positive", false, &fixture.root.join("config.json")),
+        denied.clone(),
+        json!({"protocol_version":1,"request":denied,"unknown":true}),
+    ] {
+        fixture.send_wire(&invalid);
+        assert_eq!(
+            fixture.matching(|value| value["kind"] == "refused")["reason"],
+            "invalid_request"
+        );
+    }
     for (field, wrong) in [
         ("container_id", "0".repeat(64)),
         ("image_id", format!("sha256:{}", "0".repeat(64))),
