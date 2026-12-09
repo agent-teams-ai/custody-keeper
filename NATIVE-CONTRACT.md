@@ -539,6 +539,18 @@ The observed compiler/ELF interpreter and system shared-library hashes constrain
 host eligibility; the exact saved image separately supplies the guest ABI.
 Another runner revision may refuse rather than claiming general Linux portability.
 
+Host admission fixes the same Ubuntu/x64 runner-image version and the exact
+three-library closure (`libgcc_s.so.1`, `libc.so.6`, `ld-linux-x86-64.so.2`).
+Producer and consumer require a unique plain x64 cache row for each name, its
+canonical system path and identical bytes, the interpreter's canonical target,
+and recursively closed ELF `DT_NEEDED`. Unknown/duplicate/hwcaps candidates,
+loader search/audit/filter directives in any closure object, nonempty `LD_*` or
+`GLIBC_TUNABLES`, and active system preloads refuse. No keeper, `ldd` or loader
+execution is needed to inspect this host closure. The whole cache hash remains
+an expected/actual diagnostic, since unrelated entries do not identify these
+three dependencies. The read-only `ldconfig -p` inventory has a separate 1 MiB
+bound; ordinary command output remains 64 KiB. The saved image owns the guest ABI.
+
 The existing development-only FixtureArtifact/client and the four unchanged
 signed Node cases qualify relocation: four tests, three original keeper attempts,
 plus wrong-ZIP-digest and corrupted-binary refusals before native effects. No

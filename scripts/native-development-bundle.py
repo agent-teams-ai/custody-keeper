@@ -22,6 +22,8 @@ LIMITS = {"keeper": 64 * MIB, "init": 64 * MIB, "node-image.tar": 512 * MIB,
           "payload.mjs": 4096, "bootstrap.mjs": 16384, "client.tgz": 65536,
           "contract.tgz": 16384, "notices.txt": 4 * MIB, "manifest.json": 65536}
 MODES = {name: 0o755 if name in ("keeper", "init") else 0o644 for name in LIMITS}
+INTERPRETER = "/lib64/ld-linux-x86-64.so.2"
+SONAMES = {"libgcc_s.so.1", "libc.so.6", "ld-linux-x86-64.so.2"}
 
 
 def require(condition, message):
@@ -71,25 +73,59 @@ def run(args, seconds=30, output_limit=65536, file_limit=TOTAL):
         child.stdout.close()
 
 
-def host():
-    os_release = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
-    require(os_release.get("ID", "").strip('"') == "ubuntu"
-            and os_release.get("VERSION_ID", "").strip('"') == "24.04"
-            and platform.machine() == "x86_64", "fixed_ubuntu_24_04_x64_required")
-    image = os.environ.get("ImageVersion")
-    require(image, "observed_runner_image_required")
-    return {"os": "ubuntu-24.04", "arch": "x86_64", "runnerImage": image,
-            "loaderCache": file_fact(Path("/etc/ld.so.cache"), MIB)}
+def host(expected=None):
+    release = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
+    release = {key: value.strip('"') for key, value in release.items()}
+    observed = {"os": release.get("ID", "") + "-" + release.get("VERSION_ID", ""),
+                "arch": platform.machine(), "runnerImage": os.environ.get("ImageVersion"),
+                "loaderCache": file_fact(Path("/etc/ld.so.cache"), MIB)}
+    print(json.dumps({"hostAbiExpected": expected, "hostAbiActual": observed}), flush=True)
+    require(observed["os"] == "ubuntu-24.04" and observed["arch"] == "x86_64", "fixed_ubuntu_24_04_x64_required")
+    require(observed["runnerImage"], "observed_runner_image_required")
+    require(not any(value for key, value in os.environ.items() if key.startswith("LD_") or key == "GLIBC_TUNABLES"),
+            "ambient_loader_environment_refused")
+    preload = Path("/etc/ld.so.preload")
+    if preload.exists():
+        file_fact(preload, 65536)
+        require(not any(line.split("#", 1)[0].strip() for line in preload.read_text().splitlines()), "active_system_preload_refused")
+    return observed
 
 
-def elf(path):
+def elf(path, executable=True):
     header = run(["readelf", "-hW", str(path)])
     require("ELF64" in header and "Advanced Micro Devices X86-64" in header, "fixed_elf64_x64_required")
     program, dynamic = run(["readelf", "-lW", str(path)]), run(["readelf", "-dW", str(path)])
-    require(not re.search(r"\((?:RPATH|RUNPATH)\)", dynamic), "ambient_elf_search_path_refused")
+    require(not re.search(r"\((?:RPATH|RUNPATH|AUDIT|DEPAUDIT|FILTER|AUXILIARY)\)", dynamic), "ambient_elf_loader_directive_refused")
     interpreter = re.findall(r"Requesting program interpreter: ([^\]]+)", program)
-    require(interpreter == ["/lib64/ld-linux-x86-64.so.2"], "fixed_elf_interpreter_required")
-    return {"interpreter": interpreter[0], "needed": re.findall(r"\(NEEDED\).*\[([^\]]+)\]", dynamic)}
+    require(interpreter == [INTERPRETER] or (not executable and not interpreter), "fixed_elf_interpreter_required")
+    needed = re.findall(r"\(NEEDED\).*\[([^\]]+)\]", dynamic)
+    require(len(needed) == len(set(needed)) and set(needed) <= SONAMES, "closed_needed_names_required")
+    return {"interpreter": interpreter[0] if interpreter else None, "needed": needed}
+
+
+def system_closure(keeper):
+    require(keeper["interpreter"] == INTERPRETER and set(keeper["needed"]) == SONAMES, "fixed_keeper_dependency_set_required")
+    # A separate bounded machine inventory; ordinary command output stays 64 KiB.
+    entries = [line.strip() for line in run(["/sbin/ldconfig", "-p"], output_limit=MIB).splitlines() if line.strip()]
+    pending, resolved = list(keeper["needed"]), {}
+    while pending:
+        name = pending.pop()
+        if name in resolved:
+            continue
+        rows = [re.fullmatch(r"\S+\s+\(([^)]*)\)\s+=>\s+(\S+)", line) for line in entries if line.split()[0] == name]
+        require(rows and all(rows), "parseable_required_cache_rows_required:" + name)
+        # Only plain i386 rows are inapplicable. Unknown flags, hwcaps and even
+        # duplicate x64 rows refuse before any canonical-path deduplication.
+        candidates = [row for row in rows if row[1] != "libc6"]
+        require(len(candidates) == 1 and candidates[0][1] == "libc6,x86-64", "unique_plain_x64_cache_candidate_required:" + name)
+        path = Path(candidates[0][2]).resolve(strict=True)
+        require(path == Path("/usr/lib/x86_64-linux-gnu") / name, "fixed_system_path_required:" + name)
+        fact, linked = file_fact(path, 64 * MIB), elf(path, executable=False)
+        resolved[name] = {"soname": name, "path": str(path), **fact, "elf": linked}
+        pending.extend(linked["needed"])
+    require(set(resolved) == SONAMES and Path(INTERPRETER).resolve(strict=True) == Path(resolved["ld-linux-x86-64.so.2"]["path"]),
+            "fixed_interpreter_closure_required")
+    return [resolved[name] for name in sorted(resolved)]
 
 
 def source():
@@ -138,13 +174,7 @@ def export():
         (directory / name).chmod(MODES[name])
     abi = {"host": host(), "keeperElf": elf(inputs["keeper"]), "guestInitElf": elf(inputs["init"]),
            "compiler": run(["rustc", "+1.97.1", "--version", "--verbose"])}
-    # Only the original trusted producer binary is inspected with ldd. A consumer
-    # hashes this exact recorded system closure before any native binary launch.
-    linked = run(["ldd", str(inputs["keeper"])])
-    require("not found" not in linked, "unresolved_producer_abi")
-    paths = sorted({str(Path(path).resolve()) for path in re.findall(r"(/[^\s]+)\s+\(", linked)})
-    require(1 <= len(paths) <= 16, "bounded_system_closure_required")
-    abi["systemFiles"] = [{"path": path, **file_fact(Path(path), 64 * MIB)} for path in paths]
+    abi["systemFiles"] = system_closure(abi["keeperElf"])
     # Notices cover the qualified Linux target, without fetching unused Windows crates.
     cargo = json.loads(run(["cargo", "+1.97.1", "metadata", "--locked", "--offline", "--format-version", "1",
                            "--filter-platform", "x86_64-unknown-linux-gnu",
@@ -198,13 +228,13 @@ def extract(archive, expected_digest, target):
             with bundle.open(name) as stream:
                 require(hashed(stream, LIMITS[name]) == {"sha256": fact["sha256"], "bytes": fact["bytes"]}
                         and fact["mode"] == MODES[name], "member_identity_mismatch")
-        require(manifest["abi"]["host"] == host(), "observed_fixed_host_abi_required")
-        system = manifest["abi"]["systemFiles"]
-        require(1 <= len(system) <= 16 and len({row["path"] for row in system}) == len(system), "bounded_system_closure_required")
-        for row in system:
-            path = Path(row["path"])
-            require(str(path).startswith(("/usr/lib/", "/usr/lib64/", "/lib/", "/lib64/")) and str(path.resolve()) == str(path)
-                    and file_fact(path, 64 * MIB) == {"sha256": row["sha256"], "bytes": row["bytes"]}, "system_abi_identity_mismatch")
+        expected_host = manifest["abi"]["host"]
+        actual_host = host(expected_host)
+        require(all(actual_host[key] == expected_host[key] for key in ("os", "arch", "runnerImage")), "observed_fixed_host_abi_required")
+        print(json.dumps({"systemAbiExpected": manifest["abi"]["systemFiles"]}), flush=True)
+        system = system_closure(manifest["abi"]["keeperElf"])
+        print(json.dumps({"systemAbiActual": system}), flush=True)
+        require(system == manifest["abi"]["systemFiles"], "system_abi_identity_mismatch")
         # All members and the system ABI are checked before writing any member.
         target.mkdir(mode=0o700)
         for name in LIMITS:
