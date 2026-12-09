@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProcessExecutor, isProcessRuntimeError, type ProcessRunResult } from 'node-or-bun';
 import { createNodeProcessAdapter } from 'node-or-bun/node';
+import { observeFailedCreateEvents } from './failed-create-diagnostics.ts';
 import { prepareSignedNode, retainedEfInput } from './signed-node.ts';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -26,6 +27,7 @@ let commandIndex = 0;
 let signedNode: Awaited<ReturnType<typeof prepareSignedNode>> | undefined;
 let retainTemporary = false;
 let relocationComplete = false, loadPhase = 'not_requested';
+let qualificationFailed = false, nativeStartedAt: number | undefined;
 const bundle = join(temporary, 'verified-export');
 let exported: Record<string, unknown> | undefined;
 
@@ -272,6 +274,7 @@ try {
     signedNode = await prepareSignedNode(nodePayload, join(temporary, 'signed-node'), efTools);
     assert.equal(signedNode.identity.moduleSha256, nodeTuple.payloadSha256);
     save(join(evidence, 'signed-node-input.json'), { ...signedNode.identity, efArchiveSha256: efInput.sha256 });
+    nativeStartedAt = Date.now();
     const log = run('native-execute', process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', ...(relocation ? [] : ['dist/native.test.js']), 'dist/node-document.test.js'], client,
       { CUSTODY_TS_EVIDENCE: evidence, CUSTODY_TS_ARTIFACT: artifactPath,
         CUSTODY_TS_NODE_ARTIFACT: nodeArtifactPath, CUSTODY_TS_NODE_EXPECTED_SHA: digest(nodePayload),
@@ -303,14 +306,23 @@ try {
     console.log(relocation ? 'client_native_relocation native=4 original-keeper=3 signature-refusal=1' : 'client_native_qualification contract-only=1 native=11 original-keeper=10 recovery=3 signature-refusal=1');
   }
 } catch (error) {
+  qualificationFailed = true;
   save(join(evidence, 'failure.json'), { status: 'failed', error: error instanceof Error ? error.stack : String(error), packageOnly });
   if (relocation) save(join(evidence, 'bootstrap-debt.json'), { temporary, loadPhase, originalStagingRemoved: relocationComplete, noImageRemovalAuthority: true });
   throw error;
 } finally {
-  if (signedNode) {
-    try { await signedNode.close(); retainTemporary = false; }
-    catch (error) { save(join(evidence, 'signing-cleanup-debt.json'), { temporary, error: String(error) }); throw error; }
+  try {
+    if (signedNode) {
+      try { await signedNode.close(); retainTemporary = false; }
+      catch (error) { save(join(evidence, 'signing-cleanup-debt.json'), { temporary, error: String(error) }); throw error; }
+    }
+    if (relocation && !relocationComplete) retainTemporary = true;
+    if (!retainTemporary && !relocationComplete) rmSync(temporary, { recursive: true, force: true });
+  } finally {
+    const docker = process.env.NATIVE_KEEPER_DOCKER, endpoint = process.env.NATIVE_KEEPER_ENDPOINT, imageId = process.env.NATIVE_KEEPER_NODE_IMAGE;
+    if (qualificationFailed && relocation && nativeStartedAt !== undefined && docker && endpoint && imageId) {
+      await observeFailedCreateEvents({ evidenceRoot: evidence, nativeStartedAt, docker, endpoint, imageId }, controlExecutor,
+        record => save(join(evidence, 'failed-create-events.json'), record));
+    }
   }
-  if (relocation && !relocationComplete) retainTemporary = true;
-  if (!retainTemporary && !relocationComplete) rmSync(temporary, { recursive: true, force: true });
 }

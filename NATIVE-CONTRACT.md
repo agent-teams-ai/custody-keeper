@@ -624,6 +624,21 @@ image qualification. Historical image identity is provenance, not equivalence.
 Strict boundary tests plus actual packed producer/fresh native gates qualify the
 helper; production profile and release admission remain separate.
 
+The relocation harness may retain one failure-only event observation after its
+original native consumer/rescue and signing cleanup attempt. The fixed positive
+Node case must have retained an unknown create outcome at the original 3-second
+CLI deadline. Its regular, no-follow report/config reads stay within the canonical
+owned private attempt. These reads and the single read-only Docker events command
+each have a 64 KiB bound; the command has a 3-second bound
+and strict UTF-8. It queries a completed wall-time window on the selected endpoint
+and existing private config, then checks every retained event against the exact
+attempt, nonce, name, create fingerprint, image and time window. Unmatched output
+is counted without retaining its attributes. Empty/refused/incomplete history
+remains unknown. Even a matching event does not establish original-daemon progress:
+daemon generation remains unqualified. This diagnostic is neither a closure nor
+an admission receipt. It creates, retries and removes nothing; evidence failure
+does not replace the original failure or make cleanup depend on diagnostics.
+
 ## Consumer work that remains separate
 
 The current ordinary Runtime profile is explicitly

@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { isProcessRuntimeError, type ProcessExecutor } from 'node-or-bun';
+
+const LIMIT = 65536;
+const ATTEMPT = 'ts-node-positive';
+const FORMAT = '{"type":{{json .Type}},"action":{{json .Action}},"id":{{json .Actor.ID}},' +
+  '"name":{{json (index .Actor.Attributes "name")}},"image":{{json (index .Actor.Attributes "image")}},' +
+  '"attempt":{{json (index .Actor.Attributes "custody.test.attempt")}},' +
+  '"nonce":{{json (index .Actor.Attributes "custody.test.nonce")}},' +
+  '"fingerprint":{{json (index .Actor.Attributes "custody.test.create")}},"time":{{.Time}},"timeNano":"{{.TimeNano}}"}';
+
+function object(value: unknown): Record<string, unknown> {
+  assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value));
+  return value as Record<string, unknown>;
+}
+
+function privateDirectory(path: string): void {
+  const directory = lstatSync(path);
+  assert.equal(realpathSync(path), path);
+  assert.ok(directory.isDirectory() && directory.uid === process.getuid?.() && (directory.mode & 0o077) === 0);
+}
+
+/** Read only the retained regular report/config; a FIFO or changed file refuses. */
+function document(path: string) {
+  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const before = fstatSync(descriptor, { bigint: true }), uid = process.getuid?.();
+    assert.ok(before.isFile() && before.size > 0n && before.size <= BigInt(LIMIT) && before.nlink === 1n);
+    assert.ok(uid !== undefined && before.uid === BigInt(uid));
+    const bytes = Buffer.alloc(Number(before.size) + 1);
+    const count = readSync(descriptor, bytes, 0, bytes.length, 0);
+    const after = fstatSync(descriptor, { bigint: true });
+    assert.equal(count, Number(before.size));
+    for (const key of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'] as const) assert.equal(after[key], before[key]);
+    const original = bytes.subarray(0, count);
+    return { value: object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(original))),
+      sha256: createHash('sha256').update(original).digest('hex') };
+  } finally { closeSync(descriptor); }
+}
+
+interface Input {
+  readonly evidenceRoot: string;
+  readonly nativeStartedAt: number;
+  readonly docker: string;
+  readonly endpoint: string;
+  readonly imageId: string;
+}
+
+/** Failure-only observations after existing cleanup; never an original-effect receipt. */
+export async function observeFailedCreateEvents(input: Input, executor: ProcessExecutor,
+  save: (record: Readonly<Record<string, unknown>>) => void): Promise<void> {
+  const { evidenceRoot, nativeStartedAt, docker, endpoint, imageId } = input;
+  const record: Record<string, unknown> = { schema: 'keeper-failed-create-diagnostic-v1', diagnosticOnly: true,
+    generationQualified: false, originalDaemonProgress: 'unknown', originalRelease: 'unknown',
+    rawOutputRetained: false, commandRequested: false, status: 'candidate_unavailable' };
+  try {
+    const root = join(evidenceRoot, ATTEMPT);
+    privateDirectory(evidenceRoot); privateDirectory(root);
+    const report = document(join(root, 'report.json')), configuration = document(join(root, 'config.json'));
+    const value = report.value, config = configuration.value;
+    assert.equal(value.kind, 'host_keeper_test_observation'); assert.equal(value.scope, 'journal-test');
+    assert.equal(value.attempt, ATTEMPT); assert.equal(value.create_outcome, 'unknown');
+    assert.equal(value.cleanup_debt, true); assert.equal(value.error_kind, 'TimedOut');
+    assert.ok(typeof value.error === 'string' && value.error.startsWith('docker_command ["create", '));
+    const separator = value.error.indexOf(']: '); assert.ok(separator > 0);
+    const failure = object(JSON.parse(value.error.slice(separator + 3)));
+    assert.equal(failure.reason, 'original_cli_deadline'); assert.equal(failure.elapsed_ms, 3000);
+    assert.equal(failure.original_child_joined, true);
+    assert.equal(failure.original_handle, 'child_self_pidfd_before_exec');
+    const intent = object(value.create_intent), spec = object(intent.spec), daemon = object(value.daemon);
+    assert.equal(JSON.stringify(intent.target), JSON.stringify(daemon)); assert.equal(intent.relay, null);
+    assert.equal(spec.schema, 'keeper-test-create-v1'); assert.equal(spec.attempt, ATTEMPT);
+    assert.ok(typeof spec.nonce === 'string' && /^[a-f0-9]{32}$/u.test(spec.nonce));
+    assert.equal(spec.name, `custody-test-${spec.nonce}`);
+    assert.ok(typeof intent.fingerprint === 'string' && /^[a-f0-9]{64}$/u.test(intent.fingerprint));
+    assert.match(imageId, /^sha256:[a-f0-9]{64}$/u); assert.equal(spec.image_id, imageId);
+    assert.equal(config.evidence, root); assert.equal(config.attempt, ATTEMPT);
+    assert.equal(config.mode, 'node_document'); assert.equal(config.image, imageId);
+    assert.equal(config.docker, docker); assert.equal(realpathSync(docker), docker);
+    assert.equal(config.endpoint, endpoint); assert.equal(endpoint, 'unix:///var/run/docker.sock');
+    assert.equal(daemon.endpoint, 'unix:///run/docker.sock');
+    const configDirectory = join(root, 'docker-config'); privateDirectory(configDirectory);
+    const until = Date.now();
+    assert.ok(Number.isSafeInteger(nativeStartedAt) && nativeStartedAt > 0 && nativeStartedAt <= until && until - nativeStartedAt <= 360000);
+    const sinceText = new Date(nativeStartedAt).toISOString(), untilText = new Date(until).toISOString();
+    const args = ['--host', endpoint, '--config', configDirectory, 'events', '--since', sinceText, '--until', untilText,
+      '--filter', 'type=container', '--filter', 'event=create', '--filter', `container=${spec.name}`,
+      '--filter', `label=custody.test.attempt=${ATTEMPT}`, '--filter', `label=custody.test.nonce=${spec.nonce}`,
+      '--filter', `label=custody.test.create=${intent.fingerprint}`, '--format', FORMAT];
+    const request = { command: docker, args, cwd: root, environment: { PATH: '/usr/bin:/bin' },
+      timeoutMs: 3000, maxCaptureBytesTotal: LIMIT, strictUtf8: true };
+    Object.assign(record, { status: 'command_unavailable', commandRequested: true, request,
+      originalReportSha256: report.sha256, originalConfigurationSha256: configuration.sha256,
+      originalCleanupDebt: true, originalChildJoinedDuringCleanup: true,
+      originalDaemonTupleSha256: createHash('sha256').update(JSON.stringify(daemon)).digest('hex'),
+      originalIntent: { attempt: ATTEMPT, nonce: spec.nonce, name: spec.name, fingerprint: intent.fingerprint, imageId },
+      window: { since: sinceText, until: untilText, clock: 'wall-time-filter-only', originalMonotonicDeadlineUnchanged: true } });
+    const result = await executor.run(request);
+    Object.assign(record, { commandExitCode: result.exitCode, commandSignal: result.signal, commandFacts: result.facts,
+      stdoutBytes: Buffer.byteLength(result.stdout), stderrBytes: Buffer.byteLength(result.stderr), status: 'event_stream_refused' });
+    assert.ok(Buffer.byteLength(result.stdout) + Buffer.byteLength(result.stderr) <= LIMIT);
+    assert.equal(result.exitCode, 0); assert.equal(result.signal, null);
+    assert.equal(result.facts.outputBounded, true); assert.equal(result.facts.incompleteCustody, false);
+    assert.equal(result.facts.lateFailureCodes.length, 0);
+    assert.equal(result.facts.initiatingCause, 'exit'); assert.equal(result.facts.completionRequestedBeforeExitObservation, false);
+    assert.deepEqual(result.facts.observedExit, { exitCode: 0, signal: null });
+    const lines = result.stdout.trim() === '' ? [] : result.stdout.trim().split('\n');
+    assert.ok(lines.length <= 16);
+    const matching: Record<string, unknown>[] = [];
+    let rejected = 0;
+    for (const line of lines) {
+      let event: Record<string, unknown>;
+      try { event = object(JSON.parse(line)); } catch { rejected += 1; continue; }
+      // Docker's filters are a query restriction, not proof of conjunction.
+      // Reject every unmatched field locally; never retain its attributes.
+      if (Object.keys(event).sort().join(',') !== 'action,attempt,fingerprint,id,image,name,nonce,time,timeNano,type' ||
+          event.type !== 'container' || event.action !== 'create' || event.attempt !== ATTEMPT ||
+          event.nonce !== spec.nonce || event.name !== spec.name || event.fingerprint !== intent.fingerprint || event.image !== imageId ||
+          typeof event.id !== 'string' || !/^[a-f0-9]{64}$/u.test(event.id) ||
+          typeof event.time !== 'number' || !Number.isSafeInteger(event.time) || event.time < 0 ||
+          typeof event.timeNano !== 'string' || !/^[0-9]{1,20}$/u.test(event.timeNano)) { rejected += 1; continue; }
+      const nanos = BigInt(event.timeNano);
+      if (nanos / 1000000000n !== BigInt(event.time) || nanos < BigInt(nativeStartedAt) * 1000000n ||
+          nanos > BigInt(until) * 1000000n) { rejected += 1; continue; }
+      matching.push(event);
+    }
+    Object.assign(record, { status: 'events_observed_generation_unqualified', matchingObservedEvents: matching,
+      rejectedEventCount: rejected, emptyEventStream: lines.length === 0, originalDaemonProgress: 'unknown' });
+  } catch (error) {
+    // No raw output/error text, unmatched attributes, ambient env or process list.
+    // In particular, a timeout/empty event history cannot establish not_sent.
+    const runtime = isProcessRuntimeError(error) ? error : undefined;
+    if (runtime) Object.assign(record, { commandErrorCode: runtime.code, commandFacts: runtime.facts });
+  }
+  try { save(record); } catch { /* Evidence failure never replaces the original qualification failure. */ }
+}
