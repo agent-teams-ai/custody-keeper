@@ -104,6 +104,8 @@ fn request(
     } else if let Command::Start { launch } = request.body {
         if docker_stdio {
             Err("absolute_deadline_required")
+        } else if launch.mode == protocol::ChildMode::NodeDocument {
+            Err("node_document_requires_docker_test_carrier")
         } else {
             owner.start(&request.attempt, &request.purpose, launch)
         }

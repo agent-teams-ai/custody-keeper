@@ -183,5 +183,46 @@ expected = 'test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filter
 if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
     raise SystemExit('the nine-function real host keeper profile did not complete without skips')
 PY
+# Keep the synthetic image and its original campaign unchanged. This separate
+# closed Node image carries one independently expected digest, never the payload
+# itself; the real bytes arrive through the original keeper/init input channel.
+mkdir -p "$native_init_root/node-context" "$native_init_evidence/node"
+cp "$native_init_root/context/tini" "$native_init_root/context/TINI-LICENSE" \
+  "$native_init_root/context/custody-init-fixture" "$native_init_root/node-context/"
+cp init-fixture/NodeDockerfile "$native_init_root/node-context/Dockerfile"
+cp client-fixture/node-payload/dist/bootstrap.js "$native_init_root/node-context/node-bootstrap.mjs"
+export NATIVE_KEEPER_NODE_PAYLOAD="$PWD/client-fixture/node-payload/dist/payload.js"
+sha256sum "$NATIVE_KEEPER_NODE_PAYLOAD" | cut -d ' ' -f 1 > "$native_init_root/node-context/node-payload.sha256"
+docker pull node:24.22.3-trixie-slim
+native_init_node_base="$(docker image inspect node:24.22.3-trixie-slim --format '{{index .RepoDigests 0}}')"
+case "$native_init_node_base" in node@sha256:????????????????????????????????????????????????????????????????) ;;
+  *) printf 'Expected immutable Node fixture base: %s\n' "$native_init_node_base" >&2; exit 1 ;;
+esac
+printf '%s\n' "$native_init_node_base" > "$native_init_evidence/node/base-image.txt"
+docker image inspect "$native_init_node_base" > "$native_init_evidence/node/base-image.json"
+docker build --build-arg "BASE_IMAGE=$native_init_node_base" --iidfile "$native_init_root/node-image-id" "$native_init_root/node-context"
+export NATIVE_KEEPER_NODE_IMAGE="$(cat "$native_init_root/node-image-id")"
+docker image inspect "$NATIVE_KEEPER_NODE_IMAGE" > "$native_init_evidence/node/image.json"
+(cd "$native_init_root/node-context" && sha256sum tini custody-init-fixture node-bootstrap.mjs node-payload.sha256 Dockerfile) > "$native_init_evidence/node/image-inputs-sha256.txt"
+cp "$NATIVE_KEEPER_NODE_PAYLOAD" "$native_init_evidence/node/payload.mjs"
+cp "$native_init_root/node-context/node-bootstrap.mjs" "$native_init_evidence/node/bootstrap.mjs"
+export NATIVE_KEEPER_NODE_TUPLE="$native_init_evidence/node/tuple.json"
+python3 - "$NATIVE_KEEPER_NODE_TUPLE" "$native_init_node_base" "$native_init_root/node-context" "$NATIVE_KEEPER_NODE_PAYLOAD" <<'PYNODE'
+import hashlib, json, os, pathlib, sys
+context = pathlib.Path(sys.argv[3])
+digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+tuple = {'scope': 'closed-node-document-test', 'productionArtifact': False,
+         'node': '24.22.3', 'typescript': '7.0.2', 'baseReference': 'node:24.22.3-trixie-slim',
+         # Source of the selected version, not a pulled-image build attestation.
+         'officialVersionSource': '1274f3ee37d4d0e59d308ea25b83d9e21e4db862',
+         'baseDigest': sys.argv[2], 'imageId': os.environ['NATIVE_KEEPER_NODE_IMAGE'],
+         'bootstrapSha256': digest(context / 'node-bootstrap.mjs'),
+         'payloadSha256': digest(pathlib.Path(sys.argv[4])),
+         'expectedPayloadSha256': (context / 'node-payload.sha256').read_text().strip(),
+         'tiniSha256': digest(context / 'tini'), 'initSha256': digest(context / 'custody-init-fixture')}
+if tuple['payloadSha256'] != tuple['expectedPayloadSha256']:
+    raise SystemExit('Node image expectation differs from captured payload')
+pathlib.Path(sys.argv[1]).write_text(json.dumps(tuple, indent=2) + '\n')
+PYNODE
 pnpm --dir client-fixture qualify 2>&1 | tee "$native_init_evidence/keeper/ts-client-qualification.log"
 test -z "$(git status --porcelain=v1 --untracked-files=no)"

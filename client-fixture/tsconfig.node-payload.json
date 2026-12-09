@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["node"], "rootDir": "node-payload", "outDir": "node-payload/dist" },
+  "include": ["node-payload/*.ts"]
+}

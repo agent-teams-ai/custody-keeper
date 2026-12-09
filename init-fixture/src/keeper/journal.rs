@@ -278,7 +278,7 @@ fn validate(record: &Record) -> io::Result<()> {
         || !super::docker::image_id(&record.config.image)
         || !matches!(
             record.config.mode.as_str(),
-            "echo" | "hold" | "flood" | "tree" | "ignore_eof"
+            "echo" | "hold" | "flood" | "tree" | "ignore_eof" | "node_document"
         )
         || !record.config.docker.is_absolute()
         || !record.config.curl.is_absolute()

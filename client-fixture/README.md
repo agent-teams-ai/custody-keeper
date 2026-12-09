@@ -69,6 +69,16 @@ The client campaign records separate local-process close facts and native
 report/recovery facts. An exit code, EOF or exact container removal alone never
 erases original wait/init/effect uncertainty.
 
+The closed Node document continuation in [NATIVE-CONTRACT](../NATIVE-CONTRACT.md#closed-node-document-test-continuation)
+adds three packed-consumer cases to the existing seven. A separate immutable
+Node image carries only the expected payload digest; actual strict-TS-compiled
+bytes arrive through the original native input channel. The existing owner
+starts fixed Node/bootstrap paths after applying the same no-network and resource
+profile. The cases require a useful host-mediated read, changed-byte refusal
+before evaluation, current receiver refusals and original native cleanup. The
+recorded Node/base/bootstrap/payload tuple and native reports are required;
+package-only preparation does not execute or qualify these cases.
+
 The production consumer contract, authenticated transport and reconnect,
 released artifact tuple, native FMS/bootstrap, accepted Linux limits/receipts,
 Runtime mapping and LMU verified-worker/receiver integration remain separate

@@ -50,7 +50,7 @@ wire format is not a substitute for satisfying them.
 | --- | --- | --- |
 | Connection and artifacts | Exact client/keeper/init/image tuple; versions, transport authentication, typed errors and disconnect behavior | Existing bounded hello and immutable connection version are connected to one experimental owner; no authenticated production transport or released tuple |
 | Attempt and effect identity | Immutable attempt and purpose keys before every native effect, including preparation; lost acknowledgement reconciles the same attempt; workload starts only after the consumer's validated dispatch claim | Historical operation/fence fixture demonstrates one spawn and query/replay; no production attempt/preparation/claim codec is frozen |
-| Launch configuration | Validated command/args/environment, mounts and descriptor mapping, explicit host versus container paths; PID/FD alone grants no acquisition authority | Guardian retains its fixed tree; init TEST has five closed synthetic modes, validated private descriptors and pipes established before spawn; general launch/mount codec remains unselected |
+| Launch configuration | Validated command/args/environment, mounts and descriptor mapping, explicit host versus container paths; PID/FD alone grants no acquisition authority | Guardian retains its fixed tree; init TEST has five closed synthetic modes and one fixed Node document mode, validated private descriptors and pipes established before spawn; general launch/mount codec remains unselected |
 | Time and owner loss | Native acceptance of the selected clock/deadline, independent enforcement, stdin-first stop, reconnect cannot extend lifetime; unavailable Docker retains cleanup debt | Init TEST retains one monotonic lifetime and observable cleanup debt; the bounded host carrier/absolute-deadline scope has retained original qualification below; the journal/recovery candidate below adds a separate original-source gate; production reconnect remains |
 | Streams and completion | Ready/start failure, bounded finite I/O, partial-write accounting, EOF and exit; transport completion never means provider-semantic acceptance | Init TEST distinguishes original custody, exact kernel-pipe writes, queued output, unknown effect, original wait and cleanup debt; production stream/API freeze remains pending |
 | Query and recovery | Technical query and retained references; client launches/reattaches the single live/recovery owner; cleanup-only recovery cannot become a second launcher | Existing Guardian replay/query is observed; bounded TEST journal/exclusive recovery is implemented below as a candidate; production bootstrap and compatibility remain |
@@ -454,6 +454,50 @@ it does not turn them into Runtime permission or product truth.
 Exact source, package/binary/image inputs, original hosted run and executed
 counts belong to the existing native-owner PR. Local compilation and this
 reviewed plan are not that hosted qualification.
+
+## Closed Node document TEST continuation
+
+The next bounded native preparation uses the same keeper, journal, init Owner,
+control channel and packed client. It adds one fixed `node_document` mode; no
+caller-selected executable, environment, mounts or generic launch API is added.
+This is the dedicated disposable Linux/no-network experiment already selected
+by [LMU I](https://github.com/agent-teams-ai/live-module-updates/blob/main/docs/plans/competitive-extension-implementation-plan.md#135-i--qualify-one-genuinely-isolated-execution-lane),
+not Runtime profile admission, a production protocol freeze or hostile shared-host
+qualification. The original 88 cases and their retained evidence remain distinct.
+
+The fixed Node 24.22.3 bootstrap is compiled from strict TypeScript 7.0.2. Its
+separate TEST image starts from the exact-version official `trixie-slim` image,
+resolved once to an observed immutable digest before build. Qualification records
+the base, built image, native binaries, bootstrap and expected payload digests.
+Only the expected payload digest is built into the read-only image; the actual
+self-contained payload bytes arrive through the original bounded input channel.
+The bootstrap compares those bytes before importing them. The trusted host never
+imports guest source. This proves content-integrity transfer against the native
+image's fixed expectation; EF's signature admission and `copyContent()` join stay
+at their existing owner and are not replaced by a new verifier here.
+
+The same native CreateSpec applies before any evaluation: network `none`, UID
+65532, read-only root, dropped capabilities, no-new-privileges, 128 MiB memory,
+64 PIDs, one CPU and a 32 MiB noexec/nosuid/nodev scratch mount. No secrets,
+customer workspace, provider command or sandbox-escape probe is part of these
+tests. The original <=5-second workload budget and cleanup bounds do not change.
+
+The installed packed consumer exercises three independent native cases:
+
+| Case | Required observation |
+| --- | --- |
+| Useful document read | The real Node payload asks for one fixed read-only TEST document through the bounded original channel; a host-owned receiver supplies independently expected bytes. Native input/output acceptance and the receiver's useful result remain separate. |
+| Changed payload | A mismatched transferred digest refuses before guest evaluation and before any document request. Original Node/init/wait and exact-ID container removal still settle. |
+| Current refusal and stop | After one accepted read, the receiver revokes its TEST authority while the original Node remains alive. Wrong scope, stale incarnation and another current-scope request refuse, with only one accepted read. Stop uses the existing owner; original child/group disposition, init settlement and exact removal are retained separately. |
+
+The receiver is bounded development-harness behavior, with no new grant store or
+product authority. It does not qualify Runtime PA/RS or a real product receiver.
+Initial estimate: 40–80 Rust native-candidate lines, 150–250 executable bootstrap
+and payload TypeScript lines, 200–350 consumer/harness lines and 50–100 build/
+qualification lines; zero promoted production LOC. Complexity 5/10, expected
+reliability 8/10 and fitness confidence 8/10 apply only to this closed TEST scope.
+Exact source, actual counts, independent review and the original hosted run must
+be recorded before this candidate is described as qualified.
 
 ## Consumer work that remains separate
 

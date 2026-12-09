@@ -16,6 +16,7 @@ pub enum ChildMode {
     Flood,
     Tree,
     IgnoreEof,
+    NodeDocument,
 }
 
 impl ChildMode {
@@ -26,6 +27,7 @@ impl ChildMode {
             Self::Flood => "flood",
             Self::Tree => "tree",
             Self::IgnoreEof => "ignore_eof",
+            Self::NodeDocument => "node_document",
         }
     }
 }

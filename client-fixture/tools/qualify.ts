@@ -153,7 +153,7 @@ try {
   const contractLog = run('contract-only-execute', process.execPath, ['--permission', `--allow-fs-read=${contract}`, '--test-reporter=tap', 'dist/contract-only.test.js'], contract);
   checkTap(contractLog, 1);
   copyEvidence(contract, 'contract-only-consumer');
-  const client = isolated('native', { '@custody-fixture/contract': `file:${contractTar}`, '@custody-fixture/client': `file:${clientTar}` }, ['support.ts', 'native.test.ts']);
+  const client = isolated('native', { '@custody-fixture/contract': `file:${contractTar}`, '@custody-fixture/client': `file:${clientTar}` }, ['support.ts', 'native.test.ts', 'node-document.test.ts']);
   copyEvidence(client, 'native-consumer');
   if (packageOnly) {
     save(join(evidence, 'summary.json'), { status: 'package-only-preparation', head, tree, sourceStatus, contractOnlyTests: 1, nativeTests: 0,
@@ -167,19 +167,31 @@ try {
     const artifact = { kind: 'native-development-fixture', protocolVersion: 1, profile: 'closed-native-keeper-test-v2',
       keeper: { path: realpathSync(keeper), sha256: digest(keeper) }, init: { path: realpathSync(init), sha256: digest(init) }, imageId: image };
     const artifactPath = join(evidence, 'native-artifact.json'); save(artifactPath, artifact);
-    const log = run('native-execute', process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', 'dist/native.test.js'], client,
-      { CUSTODY_TS_EVIDENCE: evidence, CUSTODY_TS_ARTIFACT: artifactPath }, 300000);
-    checkTap(log, 7);
+    const nodeImage = process.env.NATIVE_KEEPER_NODE_IMAGE, nodePayload = process.env.NATIVE_KEEPER_NODE_PAYLOAD;
+    const nodeTuplePath = process.env.NATIVE_KEEPER_NODE_TUPLE;
+    assert.ok(nodeImage && nodePayload && nodeTuplePath);
+    assert.match(nodeImage, /^sha256:[a-f0-9]{64}$/u);
+    const nodeTuple = parsed(readFileSync(nodeTuplePath, 'utf8'));
+    assert.equal(nodeTuple.imageId, nodeImage); assert.equal(nodeTuple.initSha256, artifact.init.sha256);
+    assert.equal(nodeTuple.payloadSha256, digest(nodePayload)); assert.equal(nodeTuple.expectedPayloadSha256, digest(nodePayload));
+    assert.equal(nodeTuple.bootstrapSha256, digest(join(project, 'node-payload/dist/bootstrap.js')));
+    const nodeArtifact = { ...artifact, imageId: nodeImage };
+    const nodeArtifactPath = join(evidence, 'native-node-artifact.json'); save(nodeArtifactPath, nodeArtifact);
+    const log = run('native-execute', process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', 'dist/native.test.js', 'dist/node-document.test.js'], client,
+      { CUSTODY_TS_EVIDENCE: evidence, CUSTODY_TS_ARTIFACT: artifactPath,
+        CUSTODY_TS_NODE_ARTIFACT: nodeArtifactPath, CUSTODY_TS_NODE_PAYLOAD: nodePayload }, 300000);
+    checkTap(log, 10);
     const cases = readdirSync(evidence).filter(name => name.startsWith('ts-')).sort();
-    assert.deepEqual(cases, ['ts-abort', 'ts-crash-recovery', 'ts-echo', 'ts-expired-dispatch', 'ts-live-exclusion', 'ts-lost-start', 'ts-partial-input']);
+    assert.deepEqual(cases, ['ts-abort', 'ts-crash-recovery', 'ts-echo', 'ts-expired-dispatch', 'ts-live-exclusion', 'ts-lost-start',
+      'ts-node-changed-bytes', 'ts-node-positive', 'ts-node-revocation', 'ts-partial-input']);
     for (const name of cases) {
       const path = join(evidence, name, 'consumer-result.json'); assert.ok(statSync(path).isFile());
       assert.equal(readdirSync(join(evidence, name)).some(entry => entry.includes('rescue')), false, 'no TEST rescue in accepted consumer cases');
     }
-    save(join(evidence, 'summary.json'), { status: 'passed', head, tree, sourceStatus, contractOnlyTests: 1, nativeTests: 7,
-      originalKeeperAttempts: 7, recoveryAttempts: 3, actualDockerTarget: process.env.NATIVE_KEEPER_ENDPOINT,
-      artifact, packages, cases, notProductionQualification: true });
-    console.log('client_native_qualification contract-only=1 native=7 original-keeper=7 recovery=3');
+    save(join(evidence, 'summary.json'), { status: 'passed', head, tree, sourceStatus, contractOnlyTests: 1, nativeTests: 10,
+      originalKeeperAttempts: 10, recoveryAttempts: 3, actualDockerTarget: process.env.NATIVE_KEEPER_ENDPOINT,
+      artifact, nodeArtifact, nodeTuple, packages, cases, notProductionQualification: true });
+    console.log('client_native_qualification contract-only=1 native=10 original-keeper=10 recovery=3');
   }
 } catch (error) {
   save(join(evidence, 'failure.json'), { status: 'failed', error: error instanceof Error ? error.stack : String(error), packageOnly });

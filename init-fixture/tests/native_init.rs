@@ -455,6 +455,28 @@ fn a01_rejection_and_blocked_hello_ack_cannot_launch() {
     bad_config.disconnect();
     assert_eq!(bad_config.finish().1["launches"], 0);
 
+    // The fixed Node mode is available only through Docker StartBefore. This
+    // actual inherited-FD carrier must refuse it before any child acquisition.
+    let (mut node_carrier, _) = Fixture::new(false);
+    node_carrier.hello();
+    let refused = node_carrier.command(
+        "node-carrier",
+        json!({"kind":"start","launch":{
+        "mode":"node_document","lifetime_ms":1000,"cleanup_ms":800}}),
+    );
+    assert_eq!(
+        refused["result"],
+        "node_document_requires_docker_test_carrier"
+    );
+    assert_eq!(refused["observation"]["launches"], 0);
+    assert_eq!(refused["observation"]["child_pid"], Value::Null);
+    node_carrier.disconnect();
+    let (status, report) = node_carrier.finish();
+    assert!(status.success());
+    assert_eq!(report["launches"], 0);
+    assert_eq!(report["child_pid"], Value::Null);
+    assert_eq!(report["cleanup_debt"], false);
+
     // Real EMFILE during pre-spawn pipe preparation, not a mocked spawn result.
     // A repeated identity retains this failure and cannot become ready.
     let (mut no_pipes, _) = Fixture::with_descriptor_limit(false, Some(6));

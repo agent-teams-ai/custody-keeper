@@ -92,11 +92,11 @@ export interface Case {
   readonly config: JsonObject;
   readonly artifact: FixtureArtifact;
 }
-export async function prepare(name: string, mode = 'hold', extra: JsonObject = {}): Promise<Case> {
+export async function prepare(name: string, mode = 'hold', extra: JsonObject = {}, artifactPath = environment('CUSTODY_TS_ARTIFACT')): Promise<Case> {
   const root = join(evidence, name);
   await mkdir(root, { mode: 0o700 });
   await chmod(root, 0o700);
-  const raw = await document(environment('CUSTODY_TS_ARTIFACT'));
+  const raw = await document(artifactPath);
   const keeper = object(raw.keeper), init = object(raw.init);
   assert.equal(raw.kind, 'native-development-fixture');
   assert.equal(raw.protocolVersion, 1);

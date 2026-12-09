@@ -1,0 +1,7 @@
+# Closed Node TEST tuple. Qualification resolves BASE_IMAGE once to a digest.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+COPY tini TINI-LICENSE custody-init-fixture node-bootstrap.mjs node-payload.sha256 /fixture/
+USER 65532:65532
+ENTRYPOINT ["/fixture/tini", "--", "/fixture/custody-init-fixture", "--docker-stdio-test"]
+CMD []

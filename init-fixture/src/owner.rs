@@ -1,5 +1,7 @@
 //! One original child/group, with no reconnect, retry or external resource discovery.
-use crate::protocol::{GRACE_MS, INPUT_LIMIT, Launch, OUTPUT_LIMIT, Observation, WriteObservation};
+use crate::protocol::{
+    ChildMode, GRACE_MS, INPUT_LIMIT, Launch, OUTPUT_LIMIT, Observation, WriteObservation,
+};
 use crate::unix;
 use custody_init_fixture::clock::{self, Deadline};
 use std::fs::File;
@@ -138,7 +140,22 @@ impl Owner {
         if !launch.valid() {
             return Err("invalid_configuration");
         }
-        let executable = std::env::current_exe().map_err(|_| "executable_unavailable")?;
+        // This closed development mode uses the same original child/group owner.
+        // The image, command, flags and bootstrap are not guest-selected inputs.
+        let mut command = if launch.mode == ChildMode::NodeDocument {
+            let mut command = Command::new("/usr/local/bin/node");
+            command.args([
+                "--no-addons",
+                "--no-global-search-paths",
+                "/fixture/node-bootstrap.mjs",
+            ]);
+            command
+        } else {
+            let executable = std::env::current_exe().map_err(|_| "executable_unavailable")?;
+            let mut command = Command::new(executable);
+            command.args(["--fixture-child", launch.mode.argument()]);
+            command
+        };
         let (input, child_input, capacity) =
             unix::prepared_pipe(false).map_err(|_| "pipe_configuration_failed")?;
         let (output, child_output, _) =
@@ -156,8 +173,7 @@ impl Owner {
                 return Err("original_deadline_refused");
             }
         }
-        let child = Command::new(executable)
-            .args(["--fixture-child", launch.mode.argument()])
+        let child = command
             .env_clear()
             .stdin(Stdio::from(child_input))
             .stdout(Stdio::from(child_output))

@@ -150,7 +150,7 @@ fn load(path: &Path) -> stdio::Result<(Config, String)> {
         })
         || !matches!(
             config.mode.as_str(),
-            "echo" | "hold" | "flood" | "tree" | "ignore_eof"
+            "echo" | "hold" | "flood" | "tree" | "ignore_eof" | "node_document"
         )
     {
         return Err(stdio::Error::other("closed_test_configuration_required"));
