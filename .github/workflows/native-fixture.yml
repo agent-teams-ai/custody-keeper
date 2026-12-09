@@ -395,3 +395,16 @@ jobs:
               raise SystemExit('selected native work did not pass, or an unselected lane ran unexpectedly')
           print('Original Guardian and selected native/relocation TEST gates passed')
           PY
+
+  runtime-postgres-native-test:
+    name: Runtime PostgreSQL/native TEST join
+    needs: [init-selection, init-fixture, native-fixture-gate]
+    if: ${{ needs.init-selection.outputs.run == 'true' && needs.native-fixture-gate.result == 'success' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: agent-teams-ai/agent-runtime/.github/workflows/ordinary-keeper-development.yml@6e25450e2d2114518f3bce90849af20173597c2f
+    with:
+      export_artifact_id: ${{ needs.init-fixture.outputs.export_id }}
+      export_artifact_digest: ${{ needs.init-fixture.outputs.export_digest }}
+      export_source: ${{ needs.init-fixture.outputs.export_source }}
