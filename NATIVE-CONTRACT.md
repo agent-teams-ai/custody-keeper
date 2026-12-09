@@ -589,6 +589,41 @@ production LOC; review again if approximately 500 lines are exceeded. Complexity
 fixed-host TEST. Root and independent review precede publication and actual
 hosted relocation; none is asserted by this preparation plan.
 
+### Shared development configuration and original observation
+
+The private client adds `@custody-fixture/client/development-support` inside the
+existing bounded `client.tgz`. `prepareDevelopmentFixture` requires explicit
+development selection and an existing private evidence parent. It creates one
+new attempt configuration from snapshotted inputs; it does not launch, dispatch
+or recover. Production selection refuses before filesystem acquisition.
+
+`awaitOriginalDevelopmentClose` observes only the retained original bootstrap
+handle under a fixed 15-second local wait, including failure before Prepared.
+`observeOriginalDevelopmentFixture` then reads that attempt's original report
+through a nonblocking no-follow descriptor, with a 64 KiB bound and strict UTF-8.
+It correlates the original reference, Prepared binding, optional dispatch permit,
+clock, keeper/init/container/image and attach identities. A supplied permit is
+checked even when the report has no accepted deadline. It performs no stop,
+query, dispatch, recovery, Docker inspection or cleanup action.
+
+The versioned observation keeps final init and latest init separate, preserving
+false/null facts, cleanup debt, incomplete output and unknown write effects.
+The owner report remains opaque evidence for Runtime; product tests consume the
+typed observation. The existing packed native consumer reuses this preparation
+and observation while retaining its environment, trace, private Docker oracle,
+recovery and failure-only rescue. Root SDK exports, protocol v1, contract package,
+SDK runtime dependency closure and the nine outer export members are unchanged.
+
+This is the bounded native half of the Runtime PostgreSQL/native DEV join.
+Current-run qualification must precede consuming its authenticated original
+export. Stable SDK, native executable and used payload bytes can be pinned to a
+qualified support checkpoint; a rebuilt image is not assumed identical. Freeze
+the current export's exact image ID and image-archive digest before acquisition,
+load that original archive once, and retain the current source/run/attempt and
+image qualification. Historical image identity is provenance, not equivalence.
+Strict boundary tests plus actual packed producer/fresh native gates qualify the
+helper; production profile and release admission remain separate.
+
 ## Consumer work that remains separate
 
 The current ordinary Runtime profile is explicitly

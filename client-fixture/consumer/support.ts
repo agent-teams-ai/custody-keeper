@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { openFixtureClient } from '@custody-fixture/client';
-import type { FixtureArtifact, JsonObject, JsonValue, NativeMessage } from '@custody-fixture/contract';
+import { awaitOriginalDevelopmentClose, observeOriginalDevelopmentFixture, prepareDevelopmentFixture } from '@custody-fixture/client/development-support';
+import type { DevelopmentFixture, PrepareDevelopmentFixtureOptions } from '@custody-fixture/client/development-support';
+import type { BootstrapClose, DispatchPermit, FixtureArtifact, JsonObject, JsonValue, NativeMessage, Prepared } from '@custody-fixture/contract';
 
 export type Client = Awaited<ReturnType<typeof openFixtureClient>>;
 export const clients = new Set<Client>();
@@ -84,18 +86,8 @@ export async function next(client: Client, timeout = 5000): Promise<NativeMessag
 }
 export async function query(client: Client): Promise<JsonObject> { await client.query(); return result(client, 'observe'); }
 
-export interface Case {
-  readonly name: string;
-  readonly root: string;
-  readonly configurationPath: string;
-  readonly configurationSha256: string;
-  readonly config: JsonObject;
-  readonly artifact: FixtureArtifact;
-}
-export async function prepare(name: string, mode = 'hold', extra: JsonObject = {}, artifactPath = environment('CUSTODY_TS_ARTIFACT')): Promise<Case> {
-  const root = join(evidence, name);
-  await mkdir(root, { mode: 0o700 });
-  await chmod(root, 0o700);
+export type Case = DevelopmentFixture;
+export async function prepare(name: string, mode: NonNullable<PrepareDevelopmentFixtureOptions['mode']> = 'hold', extra: JsonObject = {}, artifactPath = environment('CUSTODY_TS_ARTIFACT')): Promise<Case> {
   const raw = await document(artifactPath);
   const keeper = object(raw.keeper), init = object(raw.init);
   assert.equal(raw.kind, 'native-development-fixture');
@@ -105,24 +97,22 @@ export async function prepare(name: string, mode = 'hold', extra: JsonObject = {
     profile: 'closed-native-keeper-test-v2', imageId: text(raw.imageId),
     keeper: { path: text(keeper.path), sha256: text(keeper.sha256) },
     init: { path: text(init.path), sha256: text(init.sha256) } };
-  const config = { docker: environment('NATIVE_KEEPER_DOCKER'), curl: environment('NATIVE_KEEPER_CURL'),
-    endpoint: environment('NATIVE_KEEPER_ENDPOINT'), image: artifact.imageId, evidence: root, attempt: name, mode, ...extra };
-  const configurationPath = join(root, 'config.json');
-  const bytes = Buffer.from(`${JSON.stringify(config)}\n`);
-  await writeFile(configurationPath, bytes, { flag: 'wx', mode: 0o600 });
-  return { name, root, configurationPath, configurationSha256: createHash('sha256').update(bytes).digest('hex'), config, artifact };
+  assert.ok(Object.keys(extra).every(field => field === 'reply_loss'));
+  const replyLoss = extra.reply_loss;
+  assert.ok(replyLoss === undefined || replyLoss === 'start' || replyLoss === 'input_progress');
+  return prepareDevelopmentFixture({ selection: 'development-fixture', evidenceRoot: evidence, name, artifact,
+    docker: environment('NATIVE_KEEPER_DOCKER'), curl: environment('NATIVE_KEEPER_CURL'), endpoint: environment('NATIVE_KEEPER_ENDPOINT'),
+    mode, ...(replyLoss === undefined ? {} : { replyLoss }) });
 }
 export function options(fixture: Case) {
-  return { selection: 'development-fixture', artifact: fixture.artifact, configurationPath: fixture.configurationPath,
-    configurationSha256: fixture.configurationSha256, attempt: fixture.name, mode: 'create_new' } as const;
+  return fixture.options;
 }
 export async function start(fixture: Case, signal?: AbortSignal): Promise<Client> {
   const client = await openFixtureClient({ ...options(fixture), ...(signal ? { signal } : {}) });
   clients.add(client);
   return client;
 }
-export async function closed(fixture: Case, client: Client) {
-  const close = await bounded(client.closed);
+async function retainClose(fixture: Case, client: Client, close: BootstrapClose): Promise<BootstrapClose> {
   await save(join(fixture.root, 'consumer-original-close.json'), close);
   await save(join(fixture.root, 'consumer-events.json'), observed.get(client) ?? { events: [], bytes: 0 });
   assert.equal(close.spawnError, null);
@@ -131,19 +121,23 @@ export async function closed(fixture: Case, client: Client) {
   clients.delete(client);
   return close;
 }
-export async function finish(fixture: Case, client: Client): Promise<JsonObject> {
-  const close = await closed(fixture, client);
+export async function closed(fixture: Case, client: Client): Promise<BootstrapClose> {
+  return retainClose(fixture, client, await awaitOriginalDevelopmentClose(client));
+}
+export async function finish(fixture: Case, client: Client, prepared: Prepared, permit?: DispatchPermit): Promise<JsonObject> {
+  const observed = await observeOriginalDevelopmentFixture({ fixture, client, prepared, ...(permit ? { permit } : {}) });
+  await save(join(fixture.root, 'consumer-development-observation.json'), observed);
+  const close = await retainClose(fixture, client, observed.close);
   assert.equal(close.exitCode, 0, close.diagnostics);
-  const report = await document(join(fixture.root, 'report.json'));
-  const release = object(report.release);
-  assert.equal(release.cleanup_debt, false);
-  assert.equal(release.exact_removal_acknowledged, true);
-  assert.equal(release.original_absent_from_exact_id_listing, true);
-  assert.equal(release.attach_cli_joined, true);
-  assert.equal(release.init_settled, true);
-  assert.equal(report.terminal_journal_acknowledged, true);
-  assert.equal(report.attempt, fixture.name);
-  const id = text(report.container_id);
+  const { report, release } = observed;
+  assert.equal(release.cleanupDebt, false);
+  assert.equal(release.exactRemovalAcknowledged, true);
+  assert.equal(release.originalAbsentFromExactIdListing, true);
+  assert.equal(release.attachCliJoined, true);
+  assert.equal(release.initSettled, true);
+  assert.equal(observed.terminalJournalAcknowledged, true);
+  assert.equal(observed.attempt, fixture.name);
+  const id = observed.containerId;
   assert.match(id, /^[a-f0-9]{64}$/u);
   assert.deepEqual(inspect(fixture, id, true), []);
   return report;

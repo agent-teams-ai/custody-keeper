@@ -125,7 +125,7 @@ async function exercise(scenario: 'positive' | 'changed-bytes' | 'revocation' | 
     // A digest refusal exits itself with code 2; let the same native owner
     // observe that original exit before it performs the usual group cleanup.
     if (scenario !== 'changed-bytes') await client.stop();
-    const report = await finish(fixture, client);
+    const report = await finish(fixture, client, prepared, dispatch.permit);
     const terminal = object(report.init_observation);
     assert.equal(terminal.child_pid, launched.child_pid); assert.equal(terminal.launches, 1);
     assert.equal(terminal.root_reaped, true); assert.equal(terminal.group_gone, true);

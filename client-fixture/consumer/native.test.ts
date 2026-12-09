@@ -67,7 +67,7 @@ test('t02 installed public client uses one real keeper/init/child and preserves 
     assert.equal(object(observed.writes[0]).pipe_written_bytes, payload.length);
     assert.equal(object(observed.writes[0]).effect_outcome, 'unknown');
     await client.stop();
-    const report = await finish(fixture, client);
+    const report = await finish(fixture, client, prepared, dispatch.permit);
     assert.equal(report.start_frames_queued, 1);
     assert.equal(report.write_frames_queued, 1);
     await save(join(fixture.root, 'consumer-result.json'), { dispatch, launched, observed, output });
@@ -79,7 +79,7 @@ test('t03 lost real Start reply reconciles the original attempt without another 
   const fixture = await prepare('ts-lost-start', 'echo', { reply_loss: 'start' });
   const client = await start(fixture);
   try {
-    await bounded(client.prepared);
+    const prepared = await bounded(client.prepared);
     const first = await client.dispatch(5000);
     const lost = await eventuallyDocument(join(fixture.root, 'actual-discarded-reply.json'));
     assert.equal(lost.request_id, 'original-start');
@@ -96,7 +96,7 @@ test('t03 lost real Start reply reconciles the original attempt without another 
     assert.equal(observed.child_pid, original.child_pid);
     assert.deepEqual(observed.absolute_deadline, first.permit.deadline);
     await client.stop();
-    const report = await finish(fixture, client);
+    const report = await finish(fixture, client, prepared, first.permit);
     assert.equal(report.start_frames_queued, 1);
     assert.equal(report.actual_reply_discarded, true);
     await save(join(fixture.root, 'consumer-result.json'), { first, replay, retained, original, observed });
@@ -108,7 +108,7 @@ test('t04 lost partial-input receipt preserves the unknown suffix; controller lo
   const fixture = await prepare('ts-partial-input', 'hold', { reply_loss: 'input_progress' });
   const client = await start(fixture);
   try {
-    await bounded(client.prepared);
+    const prepared = await bounded(client.prepared);
     const dispatch = await client.dispatch(5000);
     const launched = await result(client, 'original-start');
     await client.write('partial-input', Buffer.alloc(16384, 0x61));
@@ -159,7 +159,7 @@ test('t04 lost partial-input receipt preserves the unknown suffix; controller lo
     assert.ok(refused.kind === 'refused');
     assert.equal(refused.reason, 'original_input_conflict');
     client.disconnect();
-    const report = await finish(fixture, client);
+    const report = await finish(fixture, client, prepared, dispatch.permit);
     assert.equal(report.stop_reason, 'controller_loss');
     assert.equal(report.actual_reply_discarded, true);
     assert.equal(report.start_frames_queued, 1);
@@ -185,7 +185,7 @@ test('t05 native recovery refuses the live original owner without a sibling effe
   const client = await start(fixture);
   try {
     const prepared = await bounded(client.prepared);
-    await client.dispatch(5000);
+    const dispatch = await client.dispatch(5000);
     const launched = await result(client, 'original-start');
     const recovery = await recover(fixture, 'while-live');
     assert.equal(recovery.close.exitCode, 2);
@@ -197,7 +197,7 @@ test('t05 native recovery refuses the live original owner without a sibling effe
     const observed = await query(client);
     assert.equal(observed.child_pid, launched.child_pid);
     await client.stop();
-    await finish(fixture, client);
+    await finish(fixture, client, prepared, dispatch.permit);
     await save(join(fixture.root, 'consumer-result.json'), { recovery, launched, observed, actual });
     complete(fixture);
   } finally { await rescue(fixture, client); }
@@ -249,7 +249,7 @@ test('t07 delayed dispatch retains the original native timestamp and refuses ins
     assert.ok(second.kind === 'refused');
     assert.equal(second.reason, 'original_deadline_refused');
     await client.stop();
-    const report = await finish(fixture, client);
+    const report = await finish(fixture, client, prepared, first.permit);
     assert.equal(report.start_frames_queued, 0);
     assert.equal(report.accepted_deadline, null);
     assert.equal(object(report.init_observation).launches, 0);

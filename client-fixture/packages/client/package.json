@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./development-support": { "types": "./dist/development-support.d.ts", "import": "./dist/development-support.js" }
+  },
   "files": ["dist"],
   "dependencies": { "@custody-fixture/contract": "workspace:*" },
   "scripts": { "build": "tsc --project tsconfig.json" }

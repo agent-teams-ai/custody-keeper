@@ -79,6 +79,27 @@ before evaluation, current receiver refusals and original native cleanup. The
 recorded Node/base/bootstrap/payload tuple and native reports are required;
 package-only preparation does not execute or qualify these cases.
 
+## Shared development support
+
+The private `@custody-fixture/client/development-support` subpath supplies
+`prepareDevelopmentFixture`, `awaitOriginalDevelopmentClose` and
+`observeOriginalDevelopmentFixture`. Call preparation with explicit
+`selection: 'development-fixture'`, the selected artifact and an existing private
+evidence parent; pass its `options` to the existing `openFixtureClient`. Preserve
+that original controller, Prepared and dispatch permit. The consumer decides
+when to stop its original controller, then observes the original close/report.
+If Prepared failed, the close-only helper still joins the retained local handle
+without inventing a native resource receipt.
+
+The observer uses a fixed 15-second wait and a no-follow, strict UTF-8 report read
+bounded to 64 KiB. Its `keeper-development-observation-v1` result correlates the
+original identities and deadline, separates `finalInit` from `latestInit`, and
+preserves false/null and unknown effects. It never stops, dispatches, recovers or
+cleans a resource. Runtime uses the typed fields and retains `report` as opaque
+owner evidence. Recovery, rescue, environment and the native consumer's private
+Docker oracle stay with that consumer. This subpath adds no runtime dependency,
+production profile, protocol version or outer export member.
+
 The signed-byte continuation installs the exact qualified EF archive and uses
 only its public `verify()`/`copyContent()` API before keeper acquisition. Its
 unchanged producer signing fixtures, license, archive and source census are

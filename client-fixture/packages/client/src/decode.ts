@@ -47,7 +47,7 @@ function observation(value: unknown): ClockObservation {
   exact(data, ['clock', 'boot_id', 'time_namespace', 'observed_ms']);
   return Object.freeze({ ...clock(data), observed_ms: integer(data.observed_ms) });
 }
-function binding(value: unknown): FixtureBinding {
+export function binding(value: unknown): FixtureBinding {
   const data = object(value);
   exact(data, ['daemon', 'container_id', 'image_id', 'init_program', 'profile', 'nonce', 'create_fingerprint']);
   const daemon = object(data.daemon);
@@ -104,7 +104,7 @@ function json(value: unknown, depth = 0): JsonValue {
   for (const [name, item] of entries) Object.defineProperty(output, name, { value: json(item, depth + 1), enumerable: true });
   return Object.freeze(output);
 }
-function jsonObject(value: unknown): JsonObject {
+export function jsonObject(value: unknown): JsonObject {
   const result = json(object(value));
   if (isJsonObject(result)) return result;
   throw new Error('json_object_required');
