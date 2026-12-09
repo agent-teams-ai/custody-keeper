@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "scope": "borrowed-unchanged-ef-test-inputs",
+  "producer": {
+    "repository": "agent-teams-ai/extension-foundation",
+    "sourceSha": "d1a711d8772c2c7498c1710d7837552ef3fc0975",
+    "sourceTree": "3071d0ba497d821fb5b44a9b0c005188b7eef75e",
+    "originalRunId": "47558416170",
+    "artifactId": "15948896521"
+  },
+  "archive": {
+    "file": "extension-foundation-node-artifact-0.0.0.tgz",
+    "sha256": "4731b6cdff8c33b2d133c9ffdb1b1f25d2ecb690a7daf11eecbc90416cb4e537",
+    "bytes": 21698,
+    "integrity": "sha512-k2d5/3Fn8fj2IVM80JlXWHM0sCgjZm/nJQjbBr/JdLT85dCHkcN3xZjNsAcY/WtReosxU0I2GPE/9EFSvYW9HA=="
+  },
+  "borrowedSources": [
+    {
+      "file": "registry-fixture.ts",
+      "upstreamPath": "tests/qualification/artifact/registry-fixture.ts",
+      "gitBlob": "4b23f9249748524a1cb3500ba25c38c26ce04185",
+      "sha256": "814eaf26e62c1002d9a916088fb92558ba816a14d3ccc0bae938a34d4c5bb0a2",
+      "bytes": 8190,
+      "lines": 143
+    },
+    {
+      "file": "native-tools.ts",
+      "upstreamPath": "tests/qualification/artifact/native-tools.ts",
+      "gitBlob": "a83c7642fcf20c784532b56a4c22538d6bf96366",
+      "sha256": "7235609d7c9bff3ff73c928dfa51ba182cc80e6e1309ae821b346e9a2983f13a",
+      "bytes": 2373,
+      "lines": 45
+    },
+    {
+      "file": "install-native-tools.ts",
+      "upstreamPath": "tests/qualification/artifact/install-native-tools.ts",
+      "gitBlob": "0b447393e7341f8da29de7584cfe47bc4efa6131",
+      "sha256": "ce3878c8914e52a57c4f7d38710339d87f743a4f6ad0e3274ff4298df0d955ab",
+      "bytes": 3299,
+      "lines": 62
+    },
+    {
+      "file": "LICENSE",
+      "upstreamPath": "LICENSE",
+      "gitBlob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357,
+      "lines": 201
+    }
+  ],
+  "newImplementationLines": 0,
+  "claim": "Pinned TEST producer tools and installed public verifier; no production/native custody admission."
+}

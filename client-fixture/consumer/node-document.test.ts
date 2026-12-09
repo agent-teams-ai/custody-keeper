@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { JsonObject, NativeMessage } from '@custody-fixture/contract';
-import { bounded, complete, environment, finish, inspect, next, object, prepare, rescue, result, save, start, type Client } from './support.js';
+import { ArtifactError } from '@extension-foundation/node-artifact';
+import { captureNodePayload } from './signed-node.js';
+import { bounded, complete, environment, evidence, finish, inspect, next, object, prepare, rescue, result, save, start, type Client } from './support.js';
 
 /** Independent reader for the fixed guest document protocol, over native output. */
 function guest(client: Client) {
@@ -56,10 +58,12 @@ function assertProfile(raw: unknown, image: string): void {
   assert.equal(mounts.filter(mount => object(mount).Type === 'bind').length, 0);
 }
 
-async function exercise(scenario: 'positive' | 'changed-bytes' | 'revocation'): Promise<void> {
-  const original = await readFile(environment('CUSTODY_TS_NODE_PAYLOAD'));
+async function exercise(scenario: 'positive' | 'changed-bytes' | 'revocation' | 'bad-signature'): Promise<void> {
+  const capture = await captureNodePayload(environment('CUSTODY_TS_NODE_SIGNED_INPUT'), scenario, scenario === 'bad-signature');
+  const original = capture.bytes;
   assert.ok(original.length > 0 && original.length <= 4096);
-  const expectedDigest = createHash('sha256').update(original).digest('hex');
+  const expectedDigest = environment('CUSTODY_TS_NODE_EXPECTED_SHA');
+  assert.equal(createHash('sha256').update(original).digest('hex'), expectedDigest);
   // Only this independently known source is expected by the read-only image.
   const transferred = scenario === 'changed-bytes' ? Buffer.concat([original, Buffer.from('\n// changed bytes\n')]) : original;
   const fixture = await prepare(`ts-node-${scenario}`, 'node_document', {}, environment('CUSTODY_TS_NODE_ARTIFACT'));
@@ -83,7 +87,7 @@ async function exercise(scenario: 'positive' | 'changed-bytes' | 'revocation'): 
     } else {
       assert.deepEqual(await output.read(), { kind: 'payload_verified', digest: expectedDigest, node: 'v24.22.3' });
       assert.deepEqual(await output.read(), { kind: 'payload_evaluated' });
-      const count = scenario === 'positive' ? 1 : 4;
+      const count = scenario === 'revocation' ? 4 : 1;
       for (let id = 1; id <= count; id++) {
         const frame = await output.read();
         assert.deepEqual(Object.keys(frame).sort(), ['kind', 'request', 'request_id']);
@@ -139,7 +143,7 @@ async function exercise(scenario: 'positive' | 'changed-bytes' | 'revocation'): 
     }
     await save(join(fixture.root, 'consumer-result.json'), { expectedDigest, transferredDigest: createHash('sha256').update(transferred).digest('hex'),
       dispatch, launched, frames: output.retained, decisions, acceptedReads, done: done ?? null, terminal,
-      fullEfAdmission: false, productionRuntimeAdoption: false });
+      signedExecutableTransfer: capture.proof, fullEfAdmission: false, productionRuntimeAdoption: false });
     complete(fixture);
   } finally { await rescue(fixture, client); }
 }
@@ -147,3 +151,11 @@ async function exercise(scenario: 'positive' | 'changed-bytes' | 'revocation'): 
 test('t08 actual confined Node consumes exact payload bytes and a useful host-mediated document read', { timeout: 30000 }, async () => exercise('positive'));
 test('t09 changed Node payload refuses before evaluation or document effect and retains exact cleanup', { timeout: 30000 }, async () => exercise('changed-bytes'));
 test('t10 current receiver revoke, wrong scope and stale incarnation refuse on the original Node before native stop', { timeout: 30000 }, async () => exercise('revocation'));
+test('t11 an altered real signature refuses before any original keeper acquisition', { timeout: 30000 }, async () => {
+  const before = (await readdir(evidence)).sort();
+  await assert.rejects(exercise('bad-signature'), error => error instanceof ArtifactError && error.code === 'artifact.signature');
+  assert.deepEqual((await readdir(evidence)).sort(), before, 'no native evidence/attempt namespace was allocated');
+  await assert.rejects(stat(join(evidence, 'ts-node-bad-signature')), { code: 'ENOENT' });
+  await save(join(evidence, 'node-signature-refusal.json'), { refusal: 'artifact.signature', nativeAttemptAllocated: false,
+    observedNativeNamespaces: before, hostEvaluationRequested: false });
+});

@@ -138,6 +138,13 @@ jobs:
             pnpm --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
             pnpm --dir client-fixture check
           } 2>&1 | tee evidence/init/client-tooling.log
+      - name: Install the pinned borrowed EF signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          node client-fixture/tools/signed-node.ts
+          node client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/install-native-tools.ts "$RUNNER_TEMP/custody-ef-tools"
+          printf 'EF_ARTIFACT_TOOLS_DIR=%s/custody-ef-tools\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Execute actual bounded Docker and Tini profile
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         shell: bash

@@ -499,6 +499,33 @@ reliability 8/10 and fitness confidence 8/10 apply only to this closed TEST scop
 Exact source, actual counts, independent review and the original hosted run must
 be recorded before this candidate is described as qualified.
 
+### Signed-byte join within the same native TEST owner
+
+The next narrow continuation consumes the same qualified private EF archive
+already pinned by LMU G: producer `d1a711d8772c2c7498c1710d7837552ef3fc0975`,
+archive SHA-256 `4731b6cdff8c33b2d133c9ffdb1b1f25d2ecb690a7daf11eecbc90416cb4e537`.
+Its public `verify()` then `copyContent()` supplies the actual module bytes before
+any keeper acquisition or original five-second dispatch. The image's independent
+expected digest, closed Node bootstrap and original native lifecycle stay fixed.
+No verifier, signing registry owner, grant store or general dispatcher is added:
+the exact producer's TEST registry/tool fixtures are borrowed unchanged, with a
+separate source/hash/LOC census and license; only the public installed EF package
+is the consumer's runtime verification API.
+
+The three Node cases use that captured executable copy. A fourth case changes a
+real signature and requires `artifact.signature` before allocation, independently
+checking the unchanged native evidence namespace and absence of its attempt
+root. Thus eleven packed consumer cases still create ten original keeper attempts.
+Changed copied bytes must still refuse in the actual Node before evaluation, and
+the useful/revocation cases retain the same original cleanup evidence. The inert
+signing-fixture labels asset is not transferred or activated by the Node receiver.
+This proves the narrow signed executable-byte join, not complete artifact runtime
+adoption, a new G carrier, a published native binary/image export or production
+Runtime/PA/RS qualification. Estimated new code: 100–180 TEST TypeScript lines,
+20–50 harness-wiring lines and 30–60 build/input-provenance lines, plus the separately
+counted unchanged borrowed fixtures; zero new Rust or production LOC. Root and
+independent source review precede publication and the original hosted native gate.
+
 ## Consumer work that remains separate
 
 The current ordinary Runtime profile is explicitly

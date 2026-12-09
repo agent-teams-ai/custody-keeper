@@ -5,6 +5,7 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirS
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { prepareSignedNode, retainedEfInput } from './signed-node.ts';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const repository = dirname(project.slice(0, -1));
@@ -19,6 +20,8 @@ const temporary = mkdtempSync(join(tmpdir(), 'custody-ts-consumer-'));
 const archives = join(evidence, 'archives');
 mkdirSync(archives, { mode: 0o700 });
 let commandIndex = 0;
+let signedNode: Awaited<ReturnType<typeof prepareSignedNode>> | undefined;
+let retainTemporary = false;
 
 function save(path: string, value: unknown): void { writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx', mode: 0o600 }); }
 function digest(path: string): string {
@@ -109,7 +112,13 @@ function isolated(label: string, dependencies: Readonly<Record<string, string>>,
     const installed = parsed(readFileSync(join(selectedClient, 'package.json'), 'utf8'));
     assert.deepEqual(installed.dependencies, { '@custody-fixture/contract': '0.0.0' }, 'archive manifest remains unchanged');
   }
-  save(join(directory, 'installed-closure.json'), { selectedContract, selectedClient,
+  let selectedEf: string | null = null;
+  if (dependencies['@extension-foundation/node-artifact']) {
+    selectedEf = realpathSync(join(directory, 'node_modules/@extension-foundation/node-artifact'));
+    assert.ok(selectedEf.startsWith(`${directory}/node_modules/`));
+    assert.deepEqual(parsed(readFileSync(join(selectedEf, 'package.json'), 'utf8')).dependencies, { 'es-module-lexer': '3.0.5' });
+  }
+  save(join(directory, 'installed-closure.json'), { selectedContract, selectedClient, selectedEf,
     contractManifestSha256: digest(join(selectedContract, 'package.json')), contractEntrySha256: digest(join(selectedContract, 'dist/index.js')),
     clientManifestSha256: selectedClient ? digest(join(selectedClient, 'package.json')) : null });
   assert.equal(run(`${label}-compiler`, 'pnpm', ['exec', 'tsc', '--version'], directory).trim(), 'Version 7.0.2');
@@ -123,6 +132,7 @@ try {
   const tree = run('source-tree', 'git', ['rev-parse', 'HEAD^{tree}'], repository).trim();
   const sourceStatus = run('source-status', 'git', ['status', '--porcelain=v1', '--untracked-files=no'], repository).trim();
   if (!packageOnly) assert.equal(sourceStatus, '', 'actual qualification requires unchanged tracked source');
+  const efInput = retainedEfInput(project); save(join(evidence, 'ef-inputs.json'), efInput.record);
   const clientSource: { path: string; sha256: string; bytes: number }[] = [];
   function sourceInputs(directory: string, prefix = ''): void {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -153,11 +163,12 @@ try {
   const contractLog = run('contract-only-execute', process.execPath, ['--permission', `--allow-fs-read=${contract}`, '--test-reporter=tap', 'dist/contract-only.test.js'], contract);
   checkTap(contractLog, 1);
   copyEvidence(contract, 'contract-only-consumer');
-  const client = isolated('native', { '@custody-fixture/contract': `file:${contractTar}`, '@custody-fixture/client': `file:${clientTar}` }, ['support.ts', 'native.test.ts', 'node-document.test.ts']);
+  const client = isolated('native', { '@custody-fixture/contract': `file:${contractTar}`, '@custody-fixture/client': `file:${clientTar}`,
+    '@extension-foundation/node-artifact': `file:${efInput.archive}` }, ['support.ts', 'native.test.ts', 'node-document.test.ts', 'signed-node.ts']);
   copyEvidence(client, 'native-consumer');
   if (packageOnly) {
     save(join(evidence, 'summary.json'), { status: 'package-only-preparation', head, tree, sourceStatus, contractOnlyTests: 1, nativeTests: 0,
-      noNativeExecutionClaim: true, packages });
+      noNativeExecutionClaim: true, packages, efArchiveSha256: efInput.sha256 });
     console.log('client_package_preparation contract-only=1 native=0');
   } else {
     const keeper = process.env.NATIVE_KEEPER_EXECUTABLE, init = process.env.NATIVE_KEEPER_INIT_EXECUTABLE;
@@ -177,10 +188,18 @@ try {
     assert.equal(nodeTuple.bootstrapSha256, digest(join(project, 'node-payload/dist/bootstrap.js')));
     const nodeArtifact = { ...artifact, imageId: nodeImage };
     const nodeArtifactPath = join(evidence, 'native-node-artifact.json'); save(nodeArtifactPath, nodeArtifact);
+    const efTools = process.env.EF_ARTIFACT_TOOLS_DIR; assert.ok(efTools);
+    retainTemporary = true; // Setup/cleanup uncertainty must retain the original root.
+    signedNode = await prepareSignedNode(nodePayload, join(temporary, 'signed-node'), efTools);
+    assert.equal(signedNode.identity.moduleSha256, nodeTuple.payloadSha256);
+    save(join(evidence, 'signed-node-input.json'), { ...signedNode.identity, efArchiveSha256: efInput.sha256 });
     const log = run('native-execute', process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', 'dist/native.test.js', 'dist/node-document.test.js'], client,
       { CUSTODY_TS_EVIDENCE: evidence, CUSTODY_TS_ARTIFACT: artifactPath,
-        CUSTODY_TS_NODE_ARTIFACT: nodeArtifactPath, CUSTODY_TS_NODE_PAYLOAD: nodePayload }, 300000);
-    checkTap(log, 10);
+        CUSTODY_TS_NODE_ARTIFACT: nodeArtifactPath, CUSTODY_TS_NODE_EXPECTED_SHA: digest(nodePayload),
+        CUSTODY_TS_NODE_SIGNED_INPUT: signedNode.inputPath }, 300000);
+    checkTap(log, 11);
+    assert.ok(!log.includes('{"kind":"payload_evaluated"}'), 'guest entry must not be evaluated in the host test process');
+    assert.equal(parsed(readFileSync(join(evidence, 'node-signature-refusal.json'), 'utf8')).nativeAttemptAllocated, false);
     const cases = readdirSync(evidence).filter(name => name.startsWith('ts-')).sort();
     assert.deepEqual(cases, ['ts-abort', 'ts-crash-recovery', 'ts-echo', 'ts-expired-dispatch', 'ts-live-exclusion', 'ts-lost-start',
       'ts-node-changed-bytes', 'ts-node-positive', 'ts-node-revocation', 'ts-partial-input']);
@@ -188,14 +207,23 @@ try {
       const path = join(evidence, name, 'consumer-result.json'); assert.ok(statSync(path).isFile());
       assert.equal(readdirSync(join(evidence, name)).some(entry => entry.includes('rescue')), false, 'no TEST rescue in accepted consumer cases');
     }
-    save(join(evidence, 'summary.json'), { status: 'passed', head, tree, sourceStatus, contractOnlyTests: 1, nativeTests: 10,
+    const completedSigning = signedNode;
+    signedNode = undefined; // The original close must not be retried if it fails.
+    try { await completedSigning.close(); retainTemporary = false; }
+    catch (error) { save(join(evidence, 'signing-cleanup-debt.json'), { temporary, error: String(error) }); throw error; }
+    save(join(evidence, 'summary.json'), { status: 'passed', head, tree, sourceStatus, contractOnlyTests: 1, nativeTests: 11,
       originalKeeperAttempts: 10, recoveryAttempts: 3, actualDockerTarget: process.env.NATIVE_KEEPER_ENDPOINT,
-      artifact, nodeArtifact, nodeTuple, packages, cases, notProductionQualification: true });
-    console.log('client_native_qualification contract-only=1 native=10 original-keeper=10 recovery=3');
+      artifact, nodeArtifact, nodeTuple, signedExecutable: completedSigning.identity, efArchiveSha256: efInput.sha256,
+      preAcquisitionSignatureRefusals: 1, packages, cases, notProductionQualification: true });
+    console.log('client_native_qualification contract-only=1 native=11 original-keeper=10 recovery=3 signature-refusal=1');
   }
 } catch (error) {
   save(join(evidence, 'failure.json'), { status: 'failed', error: error instanceof Error ? error.stack : String(error), packageOnly });
   throw error;
 } finally {
-  rmSync(temporary, { recursive: true, force: true });
+  if (signedNode) {
+    try { await signedNode.close(); retainTemporary = false; }
+    catch (error) { save(join(evidence, 'signing-cleanup-debt.json'), { temporary, error: String(error) }); throw error; }
+  }
+  if (!retainTemporary) rmSync(temporary, { recursive: true, force: true });
 }

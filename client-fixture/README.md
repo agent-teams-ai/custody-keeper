@@ -79,6 +79,16 @@ before evaluation, current receiver refusals and original native cleanup. The
 recorded Node/base/bootstrap/payload tuple and native reports are required;
 package-only preparation does not execute or qualify these cases.
 
+The signed-byte continuation installs the exact qualified EF archive and uses
+only its public `verify()`/`copyContent()` API before keeper acquisition. Its
+unchanged producer signing fixtures, license, archive and source census are
+retained under `fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975`.
+The same three Node cases receive the captured executable copy; an additional
+altered-signature case independently checks that no native attempt namespace
+was allocated. The producer's inert labels asset is not transferred to Node.
+Eleven consumer tests therefore retain ten original keeper attempts. The borrowed
+registry's original owner closes before qualification temporary files are removed.
+
 The production consumer contract, authenticated transport and reconnect,
 released artifact tuple, native FMS/bootstrap, accepted Linux limits/receipts,
 Runtime mapping and LMU verified-worker/receiver integration remain separate
