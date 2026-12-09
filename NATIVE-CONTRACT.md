@@ -561,6 +561,28 @@ after established workload/registry settlement. Unknown load or cleanup retains
 its root and debt without retry. The strict final gate requires the fresh job
 whenever the original trusted selector selects native work.
 
+The seven finite relocation controls in `client-fixture/tools/qualify.ts` use
+the exact public `node-or-bun@0.3.0` root development dependency and its explicit
+Node adapter. Each request requires strict UTF-8 and keeps its original timeout
+and expected exit code. Wrong-digest refusal, verified extraction, original image
+load and image observation share a 64 KiB stdout/stderr budget per command;
+the two executable lookups and relocated-binary refusal each use 4 MiB combined.
+The evidence retains the shared executor's original error code, neutral facts
+and nullable bounded output availability. These direct-child control facts do
+not establish native resource release.
+
+The pnpm-generated age exception names only this exact freshly qualified public
+release. Its source-bound OIDC archive, registry bytes and integrity are verified
+before adoption; the normal minimum-age policy for other versions stays active.
+
+Both producer and fresh jobs check out their exact Keeper harness source and
+install its frozen root lock before the isolated packed consumers install
+offline. The runner is part of that development preparation closure, not a
+runtime dependency of `client.tgz`: the client still declares only the private
+contract package. The fixed nine-member export and native lifecycle owner stay
+unchanged. Qualification of the actual changed control calls belongs to the
+original hosted relocation gate and the native-owner PR.
+
 Reviewed estimate: 345–470 helper/wiring/documentation lines, zero native Rust or
 production LOC; review again if approximately 500 lines are exceeded. Complexity
 6/10, expected reliability 8/10 and fitness confidence 8/10 apply only to this

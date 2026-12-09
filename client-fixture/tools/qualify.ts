@@ -5,6 +5,8 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createProcessExecutor, isProcessRuntimeError, type ProcessRunResult } from 'node-or-bun';
+import { createNodeProcessAdapter } from 'node-or-bun/node';
 import { prepareSignedNode, retainedEfInput } from './signed-node.ts';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -54,6 +56,35 @@ function run(label: string, executable: string, args: readonly string[], cwd: st
   const failureExcerpt = Buffer.from(captured).subarray(-64 * 1024).toString('utf8');
   assert.equal(result.error, undefined, `${label}: ${result.error?.message}\n${failureExcerpt}`);
   assert.equal(result.status, expectedStatus, `${label}: see ${filename} (last 64 KiB below)\n${failureExcerpt}`);
+  return result.stdout;
+}
+const controlExecutor = createProcessExecutor(createNodeProcessAdapter());
+async function runControl(label: string, executable: string, args: readonly string[], cwd: string,
+  extra: NodeJS.ProcessEnv = {}, timeoutMs = 180000, expectedExitCode = 0, maxCaptureBytesTotal = 4 * 1024 * 1024): Promise<string> {
+  const name = `${String(++commandIndex).padStart(2, '0')}-${label}`;
+  const filename = `${name}.log`;
+  const request = { executor: 'node-or-bun@0.3.0', strictUtf8: true, timeoutMs, maxCaptureBytesTotal, expectedExitCode };
+  const environment = Object.fromEntries(Object.entries({ ...process.env, ...extra })
+    .filter((entry): entry is [string, string] => entry[1] !== undefined));
+  let result: ProcessRunResult;
+  try {
+    result = await controlExecutor.run({ command: executable, args, cwd, environment,
+      timeoutMs, maxCaptureBytesTotal, strictUtf8: true });
+  } catch (error) {
+    const runtime = isProcessRuntimeError(error) ? error : undefined;
+    const output = runtime?.output;
+    writeFileSync(join(evidence, filename), output ? `${output.stdout}${output.stderr}` : '', { flag: 'wx' });
+    save(join(evidence, `${name}.json`), { ...request, status: 'failed', code: runtime?.code ?? null,
+      facts: runtime?.facts ?? null, outputAvailable: output !== undefined && output !== null });
+    throw error;
+  }
+  const captured = `${result.stdout}${result.stderr}`;
+  writeFileSync(join(evidence, filename), captured, { flag: 'wx' });
+  save(join(evidence, `${name}.json`), { ...request, status: 'completed', exitCode: result.exitCode,
+    signal: result.signal, facts: result.facts, outputAvailable: true });
+  const failureExcerpt = Buffer.from(captured).subarray(-64 * 1024).toString('utf8');
+  assert.equal(result.signal, null, `${label}: see ${filename} (last 64 KiB below)\n${failureExcerpt}`);
+  assert.equal(result.exitCode, expectedExitCode, `${label}: see ${filename} (last 64 KiB below)\n${failureExcerpt}`);
   return result.stdout;
 }
 function parsed(text: string): Record<string, unknown> {
@@ -142,10 +173,10 @@ try {
     assert.ok(zip && sha && id); assert.match(sha, /^[a-f0-9]{64}$/u); assert.match(id, /^[0-9]+$/u);
     const helper = join(repository, 'scripts/native-development-bundle.py'), rejected = join(temporary, 'refused-export');
     const wrong = (sha.startsWith('a') ? 'b' : 'a') + sha.slice(1);
-    run('wrong-external-digest', 'python3', [helper, 'extract', zip, wrong, rejected], repository, {}, 120000, 1, 65536);
+    await runControl('wrong-external-digest', 'python3', [helper, 'extract', zip, wrong, rejected], repository, {}, 120000, 1, 65536);
     assert.ok(readFileSync(join(evidence, `${String(commandIndex).padStart(2, '0')}-wrong-external-digest.log`), 'utf8').includes('external_zip_digest_mismatch'));
     assert.equal(existsSync(rejected), false);
-    run('verify-extract-export', 'python3', [helper, 'extract', zip, sha, bundle], repository, {}, 120000, 0, 65536);
+    await runControl('verify-extract-export', 'python3', [helper, 'extract', zip, sha, bundle], repository, {}, 120000, 0, 65536);
     exported = parsed(readFileSync(join(bundle, 'manifest.json'), 'utf8'));
     const tuple = parsed(JSON.stringify(exported.tuple)); assert.equal(typeof tuple.imageId, 'string');
     save(join(evidence, 'export-input.json'), { artifactId: id, externalZipSha256: sha, manifest: exported, wrongDigestRefusedBeforeExtraction: true });
@@ -153,8 +184,8 @@ try {
     process.env.NATIVE_KEEPER_IMAGE = String(tuple.imageId); process.env.NATIVE_KEEPER_NODE_IMAGE = String(tuple.imageId);
     process.env.NATIVE_KEEPER_NODE_PAYLOAD = join(bundle, 'payload.mjs'); process.env.NATIVE_KEEPER_NODE_TUPLE = join(temporary, 'node-tuple.json');
     save(process.env.NATIVE_KEEPER_NODE_TUPLE, tuple);
-    process.env.NATIVE_KEEPER_DOCKER = realpathSync(run('docker-path', 'which', ['docker'], repository).trim());
-    process.env.NATIVE_KEEPER_CURL = realpathSync(run('curl-path', 'which', ['curl'], repository).trim());
+    process.env.NATIVE_KEEPER_DOCKER = realpathSync((await runControl('docker-path', 'which', ['docker'], repository)).trim());
+    process.env.NATIVE_KEEPER_CURL = realpathSync((await runControl('curl-path', 'which', ['curl'], repository)).trim());
     process.env.NATIVE_KEEPER_ENDPOINT = 'unix:///var/run/docker.sock';
   }
   const efInput = retainedEfInput(project); save(join(evidence, 'ef-inputs.json'), efInput.record);
@@ -221,15 +252,15 @@ try {
     const nodeArtifact = { ...artifact, imageId: nodeImage };
     const nodeArtifactPath = join(evidence, 'native-node-artifact.json'); save(nodeArtifactPath, nodeArtifact);
     if (relocation) {
-      run('relocated-binary-refusal', process.execPath, ['dist/relocation-refusal.js'], client,
+      await runControl('relocated-binary-refusal', process.execPath, ['dist/relocation-refusal.js'], client,
         { CUSTODY_TS_EVIDENCE: evidence, CUSTODY_TS_NODE_ARTIFACT: nodeArtifactPath });
       const docker = process.env.NATIVE_KEEPER_DOCKER; assert.ok(docker);
       const config = join(temporary, 'docker-config'); mkdirSync(config, { mode: 0o700 });
       const args = ['--host', 'unix:///var/run/docker.sock', '--config', config];
       loadPhase = 'original_load_outcome_unknown';
       save(join(evidence, 'image-load-intent.json'), { imageId: nodeImage, loadPhase, retainedUntilRunnerDisposal: true });
-      run('original-image-load', docker, [...args, 'image', 'load', '--input', join(bundle, 'node-image.tar')], repository, {}, 120000, 0, 65536);
-      const images: unknown = JSON.parse(run('loaded-image-observation', docker, [...args, 'image', 'inspect', nodeImage], repository, {}, 3000, 0, 65536));
+      await runControl('original-image-load', docker, [...args, 'image', 'load', '--input', join(bundle, 'node-image.tar')], repository, {}, 120000, 0, 65536);
+      const images: unknown = JSON.parse(await runControl('loaded-image-observation', docker, [...args, 'image', 'inspect', nodeImage], repository, {}, 3000, 0, 65536));
       assert.ok(Array.isArray(images) && images.length === 1);
       const image = parsed(JSON.stringify(images[0]));
       assert.equal(image.Id, nodeImage); assert.equal(image.Os, 'linux'); assert.equal(image.Architecture, 'amd64');

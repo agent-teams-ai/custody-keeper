@@ -20,6 +20,9 @@ importers:
       '@types/node':
         specifier: 24.19.1
         version: 24.19.1
+      node-or-bun:
+        specifier: 0.3.0
+        version: 0.3.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -164,6 +167,10 @@ packages:
   es-module-lexer@3.0.5:
     resolution: {integrity: sha512-RNq2lKJw53c7z9QRHeiKeA6Ez0oikOqiBGdmxQhKDxEiOX1g5QJR4IoFVwicn8uCZcRWNrXC3NZaJihgK7aEbg==}
 
+  node-or-bun@0.3.0:
+    resolution: {integrity: sha512-S+HwdxiTCU2dgWsaMcR4OrJHch13POOW0i0rVYA31UqquNKN7YUoO6HMK1JLPQP9W77bMkLnEPy1ffv+1L9EAw==}
+    engines: {bun: '>=1.4.3', node: ^24.18.0 || ^26.0.0}
+
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
     engines: {node: '>=16.20.0'}
@@ -243,6 +250,8 @@ snapshots:
     optional: true
 
   es-module-lexer@3.0.5: {}
+
+  node-or-bun@0.3.0: {}
 
   typescript@7.0.2:
     optionalDependencies:
