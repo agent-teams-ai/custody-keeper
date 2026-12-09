@@ -1,8 +1,15 @@
 # Native custody preparation
 
-Read [README.md](README.md), [NATIVE-CONTRACT.md](NATIVE-CONTRACT.md), and the
+Read [README.md](README.md), [NATIVE-CONTRACT.md](NATIVE-CONTRACT.md), the linked
+accepted Agent Runtime native coordination contract, and the
 [organization Engineering Quality Standard](https://github.com/agent-teams-ai/.github/blob/main/docs/engineering-quality-standard.md)
-before changing this candidate. The retained policy read during preparation is
+before changing this candidate, including the
+[live-update-first rule and maintained executable examples](https://github.com/agent-teams-ai/.github/blob/main/docs/engineering-quality-standard.md#live-update-first-start-here).
+Check current source, contracts and qualification before using an example.
+Preserve the native ownership, preparation and qualification boundaries; do not
+infer source publication or product adoption.
+
+The retained policy read during preparation is
 identified in `provenance/preparation.json`; current guidance does not silently
 change an accepted Runtime contract or make a fixture production-qualified.
 
