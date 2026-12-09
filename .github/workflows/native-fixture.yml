@@ -81,6 +81,10 @@ jobs:
     if: ${{ needs.init-selection.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      export_id: ${{ steps.export_upload.outputs.artifact-id }}
+      export_digest: ${{ steps.export_upload.outputs.artifact-digest }}
+      export_source: ${{ steps.native_cases.outputs.export_source }}
     env:
       CARGO_TERM_COLOR: never
       RUST_BACKTRACE: '1'
@@ -146,11 +150,21 @@ jobs:
           node client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/install-native-tools.ts "$RUNNER_TEMP/custody-ef-tools"
           printf 'EF_ARTIFACT_TOOLS_DIR=%s/custody-ef-tools\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Execute actual bounded Docker and Tini profile
+        id: native_cases
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           bash scripts/run-init-container.sh 2>&1 | tee evidence/init/container-qualification.log
+      - name: Retain the exact development assets for fresh-job relocation
+        id: export_upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-development-export-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.native_cases.outputs.export_directory }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
       - name: Retain original init qualification evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -287,10 +301,79 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  relocated-node-fixture:
+    name: Relocate the exact signed Node TEST assets on a fresh worker
+    needs: [init-selection, init-fixture, linux-fixture]
+    if: ${{ needs.init-selection.outputs.run == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      EXPORT_ARTIFACT_ID: ${{ needs.init-fixture.outputs.export_id }}
+      EXPORT_ARTIFACT_DIGEST: ${{ needs.init-fixture.outputs.export_digest }}
+      CUSTODY_EXPORT_SOURCE: ${{ needs.init-fixture.outputs.export_source }}
+    steps:
+      - name: Checkout the exact qualification harness
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Select the original Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: '24.22.3'
+      - name: Select the original pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4
+        with:
+          version: '11.25.0'
+          run_install: false
+      - name: Fetch the externally identified raw ZIP without extracting it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/relocation
+          test -n "$EXPORT_ARTIFACT_ID" && test -n "$EXPORT_ARTIFACT_DIGEST"
+          curl --fail --silent --show-error --location --max-time 120 --max-filesize 65536 \
+            -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$EXPORT_ARTIFACT_ID" > evidence/relocation/provider-artifact.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          artifact = json.loads(Path('evidence/relocation/provider-artifact.json').read_text())
+          source = json.loads(os.environ['CUSTODY_EXPORT_SOURCE'])
+          assert str(artifact['id']) == os.environ['EXPORT_ARTIFACT_ID'] and not artifact['expired']
+          assert artifact['digest'].removeprefix('sha256:') == os.environ['EXPORT_ARTIFACT_DIGEST'].removeprefix('sha256:')
+          assert str(artifact['workflow_run']['id']) == source['run'] == os.environ['GITHUB_RUN_ID']
+          assert source['attempt'] == os.environ['GITHUB_RUN_ATTEMPT'] and source['repository'] == os.environ['GITHUB_REPOSITORY']
+          assert artifact['workflow_run']['head_sha'] == source['head']
+          PY
+          curl --fail --silent --show-error --location --max-time 120 --max-filesize 681574400 \
+            -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$EXPORT_ARTIFACT_ID/zip" -o "$RUNNER_TEMP/native-development.zip"
+      - name: Qualify the original four signed Node cases from relocated assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+          node client-fixture/tools/signed-node.ts
+          node client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/install-native-tools.ts "$RUNNER_TEMP/custody-ef-tools"
+          export EF_ARTIFACT_TOOLS_DIR="$RUNNER_TEMP/custody-ef-tools"
+          export NATIVE_KEEPER_EVIDENCE="$PWD/evidence/relocation"
+          pnpm --dir client-fixture qualify --relocated-node-only "$RUNNER_TEMP/native-development.zip" "$EXPORT_ARTIFACT_DIGEST" "$EXPORT_ARTIFACT_ID" 2>&1 | tee evidence/relocation/qualification.log
+      - name: Retain original relocation and refusal evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-node-relocation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/relocation/
+          if-no-files-found: error
+          retention-days: 30
+
   native-fixture-gate:
     name: Native development fixture gate
     if: always()
-    needs: [init-selection, init-fixture, linux-fixture]
+    needs: [init-selection, init-fixture, linux-fixture, relocated-node-fixture]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
@@ -308,7 +391,7 @@ jobs:
           if selected not in ('true', 'false'):
               raise SystemExit('missing init selection')
           expected = 'success' if selected == 'true' else 'skipped'
-          if needs['init-fixture']['result'] != expected:
-              raise SystemExit('selected init gate did not pass, or unselected lane ran unexpectedly')
-          print('Original Guardian and selected native-init TEST gates passed')
+          if any(needs[job]['result'] != expected for job in ('init-fixture', 'relocated-node-fixture')):
+              raise SystemExit('selected native work did not pass, or an unselected lane ran unexpectedly')
+          print('Original Guardian and selected native/relocation TEST gates passed')
           PY

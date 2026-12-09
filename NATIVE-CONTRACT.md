@@ -526,6 +526,35 @@ Runtime/PA/RS qualification. Estimated new code: 100–180 TEST TypeScript lines
 counted unchanged borrowed fixtures; zero new Rust or production LOC. Root and
 independent source review precede publication and the original hosted native gate.
 
+### Bounded development export and relocation preparation
+
+The next native-owned TEST increment exports the exact qualified keeper/init,
+saved fixed Node image, existing client/contract archives, payload expectation
+and notices. It does not rebuild those inputs. A fresh dedicated Ubuntu 24.04
+x64 job consumes an externally pinned original artifact ZIP digest and exact
+source/run tuple before any extraction, image load or native launch. A fixed
+member census, per-file hashes and expanded bounds close the bundle; the image
+archive is limited to 512 MiB and the whole ZIP/expanded closure to 650 MiB.
+The observed compiler/ELF interpreter and system shared-library hashes constrain
+host eligibility; the exact saved image separately supplies the guest ABI.
+Another runner revision may refuse rather than claiming general Linux portability.
+
+The existing development-only FixtureArtifact/client and the four unchanged
+signed Node cases qualify relocation: four tests, three original keeper attempts,
+plus wrong-ZIP-digest and corrupted-binary refusals before native effects. No
+Rust, protocol, guest, journal, engine or Runtime/G carrier changes are planned.
+The loaded image remains within the dedicated ephemeral job until runner disposal;
+this adds no image deletion authority. Only original private staging is cleaned
+after established workload/registry settlement. Unknown load or cleanup retains
+its root and debt without retry. The strict final gate requires the fresh job
+whenever the original trusted selector selects native work.
+
+Reviewed estimate: 345–470 helper/wiring/documentation lines, zero native Rust or
+production LOC; review again if approximately 500 lines are exceeded. Complexity
+6/10, expected reliability 8/10 and fitness confidence 8/10 apply only to this
+fixed-host TEST. Root and independent review precede publication and actual
+hosted relocation; none is asserted by this preparation plan.
+
 ## Consumer work that remains separate
 
 The current ordinary Runtime profile is explicitly

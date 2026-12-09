@@ -226,3 +226,5 @@ pathlib.Path(sys.argv[1]).write_text(json.dumps(tuple, indent=2) + '\n')
 PYNODE
 pnpm --dir client-fixture qualify 2>&1 | tee "$native_init_evidence/keeper/ts-client-qualification.log"
 test -z "$(git status --porcelain=v1 --untracked-files=no)"
+export NATIVE_KEEPER_TINI_LICENSE="$native_init_root/context/TINI-LICENSE"
+python3 scripts/native-development-bundle.py export
