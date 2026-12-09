@@ -13,7 +13,7 @@ const facts: ProcessRunResult['facts'] = { initiatingCause: 'exit', completionRe
   observedExit: { exitCode: 0, signal: null }, lateFailureCodes: [], outputBounded: true, incompleteCustody: false };
 const result = (stdout: string): ProcessRunResult => ({ stdout, stderr: '', exitCode: 0, signal: null, facts });
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, elapsed = 3000) {
   const evidenceRoot = await mkdtemp(join(tmpdir(), 'custody-create-diagnostic-'));
   t.after(async () => { await rm(evidenceRoot, { recursive: true, force: true }); });
   const root = join(evidenceRoot, 'ts-node-positive');
@@ -24,7 +24,7 @@ async function fixture(t: TestContext) {
   const daemon = { endpoint: 'unix:///run/docker.sock', engine_id: 'controlled-observation', peer: { boot_id: 'controlled-boot' } };
   const report = { kind: 'host_keeper_test_observation', scope: 'journal-test', attempt: 'ts-node-positive',
     create_outcome: 'unknown', cleanup_debt: true, error_kind: 'TimedOut', daemon,
-    error: `docker_command ["create", "controlled"]: ${JSON.stringify({ reason: 'original_cli_deadline', elapsed_ms: 3000,
+    error: `docker_command ["create", "controlled"]: ${JSON.stringify({ reason: 'original_cli_deadline', elapsed_ms: elapsed,
       original_child_joined: true, original_handle: 'child_self_pidfd_before_exec' })}`,
     create_intent: { target: daemon, relay: null, fingerprint,
       spec: { schema: 'keeper-test-create-v1', attempt: 'ts-node-positive', nonce, name, image_id: input.imageId } } };
@@ -39,7 +39,7 @@ async function fixture(t: TestContext) {
 }
 
 test('failed-create observation sends one bounded read-only query and keeps generation/progress unknown', async t => {
-  const f = await fixture(t), requests: Request[] = [], saved: Readonly<Record<string, unknown>>[] = [];
+  const f = await fixture(t, 3001), requests: Request[] = [], saved: Readonly<Record<string, unknown>>[] = [];
   const executor: ProcessExecutor = { run: async request => { requests.push(request); return result(`${JSON.stringify(f.event)}\n`); } };
   await observeFailedCreateEvents(f.input, executor, value => saved.push(value));
   assert.equal(requests.length, 1); const request = requests[0]; assert.ok(request);
@@ -50,6 +50,7 @@ test('failed-create observation sends one bounded read-only query and keeps gene
   for (const filter of ['type=container', 'event=create', `container=${f.event.name}`, `label=custody.test.attempt=${f.event.attempt}`,
     `label=custody.test.nonce=${f.event.nonce}`, `label=custody.test.create=${f.event.fingerprint}`]) assert.ok(request.args.includes(filter));
   const record = saved[0]; assert.ok(record);
+  assert.equal(record.originalObservedCliElapsedMs, 3001);
   assert.deepEqual(record.matchingObservedEvents, [f.event]); assert.equal(record.rejectedEventCount, 0);
   assert.equal(record.generationQualified, false); assert.equal(record.originalDaemonProgress, 'unknown');
   assert.equal(record.originalRelease, 'unknown'); assert.equal(record.originalCleanupDebt, true); assert.equal(record.rawOutputRetained, false);
@@ -79,6 +80,8 @@ test('retained source caps, symlinks, binding mismatch and missing post-cleanup 
     await observeFailedCreateEvents(f.input, { run: async () => { calls += 1; return result(''); } }, value => saved.push(value));
     assert.equal(calls, 0, mutation); assert.equal(saved[0]?.commandRequested, false, mutation);
     assert.equal(saved[0]?.status, 'candidate_unavailable', mutation);
+    if (mutation === 'parent-symlink') assert.equal(saved[0]?.selectorStage, 'directories');
+    if (mutation === 'oversized') assert.equal(saved[0]?.selectorStage, 'report');
   }
 });
 

@@ -55,21 +55,28 @@ export async function observeFailedCreateEvents(input: Input, executor: ProcessE
   const { evidenceRoot, nativeStartedAt, docker, endpoint, imageId } = input;
   const record: Record<string, unknown> = { schema: 'keeper-failed-create-diagnostic-v1', diagnosticOnly: true,
     generationQualified: false, originalDaemonProgress: 'unknown', originalRelease: 'unknown',
-    rawOutputRetained: false, commandRequested: false, status: 'candidate_unavailable' };
+    rawOutputRetained: false, commandRequested: false, status: 'candidate_unavailable', selectorStage: 'directories' };
   try {
     const root = join(evidenceRoot, ATTEMPT);
     privateDirectory(evidenceRoot); privateDirectory(root);
+    record.selectorStage = 'report';
     const report = document(join(root, 'report.json')), configuration = document(join(root, 'config.json'));
     const value = report.value, config = configuration.value;
+    record.selectorStage = 'original_failure';
     assert.equal(value.kind, 'host_keeper_test_observation'); assert.equal(value.scope, 'journal-test');
     assert.equal(value.attempt, ATTEMPT); assert.equal(value.create_outcome, 'unknown');
     assert.equal(value.cleanup_debt, true); assert.equal(value.error_kind, 'TimedOut');
     assert.ok(typeof value.error === 'string' && value.error.startsWith('docker_command ["create", '));
     const separator = value.error.indexOf(']: '); assert.ok(separator > 0);
     const failure = object(JSON.parse(value.error.slice(separator + 3)));
-    assert.equal(failure.reason, 'original_cli_deadline'); assert.equal(failure.elapsed_ms, 3000);
+    assert.equal(failure.reason, 'original_cli_deadline');
+    // Native capture checks its unchanged deadline between polls. The measured
+    // elapsed time can therefore exceed the 3000 ms budget (observed: 3001 ms).
+    const elapsed = failure.elapsed_ms;
+    assert.ok(typeof elapsed === 'number' && Number.isSafeInteger(elapsed) && elapsed >= 3000);
     assert.equal(failure.original_child_joined, true);
     assert.equal(failure.original_handle, 'child_self_pidfd_before_exec');
+    record.selectorStage = 'intent';
     const intent = object(value.create_intent), spec = object(intent.spec), daemon = object(value.daemon);
     assert.equal(JSON.stringify(intent.target), JSON.stringify(daemon)); assert.equal(intent.relay, null);
     assert.equal(spec.schema, 'keeper-test-create-v1'); assert.equal(spec.attempt, ATTEMPT);
@@ -77,12 +84,14 @@ export async function observeFailedCreateEvents(input: Input, executor: ProcessE
     assert.equal(spec.name, `custody-test-${spec.nonce}`);
     assert.ok(typeof intent.fingerprint === 'string' && /^[a-f0-9]{64}$/u.test(intent.fingerprint));
     assert.match(imageId, /^sha256:[a-f0-9]{64}$/u); assert.equal(spec.image_id, imageId);
+    record.selectorStage = 'config';
     assert.equal(config.evidence, root); assert.equal(config.attempt, ATTEMPT);
     assert.equal(config.mode, 'node_document'); assert.equal(config.image, imageId);
     assert.equal(config.docker, docker); assert.equal(realpathSync(docker), docker);
     assert.equal(config.endpoint, endpoint); assert.equal(endpoint, 'unix:///var/run/docker.sock');
     assert.equal(daemon.endpoint, 'unix:///run/docker.sock');
     const configDirectory = join(root, 'docker-config'); privateDirectory(configDirectory);
+    record.selectorStage = 'window';
     const until = Date.now();
     assert.ok(Number.isSafeInteger(nativeStartedAt) && nativeStartedAt > 0 && nativeStartedAt <= until && until - nativeStartedAt <= 360000);
     const sinceText = new Date(nativeStartedAt).toISOString(), untilText = new Date(until).toISOString();
@@ -92,9 +101,9 @@ export async function observeFailedCreateEvents(input: Input, executor: ProcessE
       '--filter', `label=custody.test.create=${intent.fingerprint}`, '--format', FORMAT];
     const request = { command: docker, args, cwd: root, environment: { PATH: '/usr/bin:/bin' },
       timeoutMs: 3000, maxCaptureBytesTotal: LIMIT, strictUtf8: true };
-    Object.assign(record, { status: 'command_unavailable', commandRequested: true, request,
+    Object.assign(record, { status: 'command_unavailable', selectorStage: 'command', commandRequested: true, request,
       originalReportSha256: report.sha256, originalConfigurationSha256: configuration.sha256,
-      originalCleanupDebt: true, originalChildJoinedDuringCleanup: true,
+      originalCleanupDebt: true, originalChildJoinedDuringCleanup: true, originalObservedCliElapsedMs: elapsed,
       originalDaemonTupleSha256: createHash('sha256').update(JSON.stringify(daemon)).digest('hex'),
       originalIntent: { attempt: ATTEMPT, nonce: spec.nonce, name: spec.name, fingerprint: intent.fingerprint, imageId },
       window: { since: sinceText, until: untilText, clock: 'wall-time-filter-only', originalMonotonicDeadlineUnchanged: true } });
@@ -107,6 +116,7 @@ export async function observeFailedCreateEvents(input: Input, executor: ProcessE
     assert.equal(result.facts.lateFailureCodes.length, 0);
     assert.equal(result.facts.initiatingCause, 'exit'); assert.equal(result.facts.completionRequestedBeforeExitObservation, false);
     assert.deepEqual(result.facts.observedExit, { exitCode: 0, signal: null });
+    record.selectorStage = 'events';
     const lines = result.stdout.trim() === '' ? [] : result.stdout.trim().split('\n');
     assert.ok(lines.length <= 16);
     const matching: Record<string, unknown>[] = [];
