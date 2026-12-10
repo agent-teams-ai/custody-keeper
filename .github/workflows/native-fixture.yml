@@ -136,10 +136,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = 'v24.22.3'
-          test "$(pnpm --version)" = '11.25.0'
+          test "$(pnpm --dir client-fixture --version)" = '11.25.0'
           {
             node --version
-            pnpm --version
+            pnpm --dir client-fixture --version
             pnpm --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
             pnpm --dir client-fixture check
           } 2>&1 | tee evidence/init/client-tooling.log
@@ -429,7 +429,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = 'v24.22.3'
-          test "$(pnpm --version)" = '11.25.0'
+          test "$(pnpm --dir client-fixture --version)" = '11.25.0'
           pnpm --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
           python3 scripts/cold-create-measurement.py prepare
       - name: Build only the harness and load the exact original image once

@@ -132,7 +132,7 @@ cargo clippy --locked --offline --jobs 1 --manifest-path tools/rust-source-facts
 cargo test --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml -- --test-threads=1
 cargo build --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml
 pnpm install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
-pnpm --dir tools/rust-source-facts check
+pnpm --filter keeper-rust-source-facts-development --fail-if-no-match run check
 node tools/rust-source-facts/collect.ts ROOT EVIDENCE RUSTC CARGO PRODUCER CARGO_HOME
 ```
 
@@ -161,7 +161,10 @@ standalone collector contract.
 The root mixed-stack continuation makes this private tool an actual workspace
 dependency with three explicit source subpath exports. Current qualification
 uses Node 26.12.1 / pnpm 11.28.10 and the **root `pnpm-lock.yaml`** frozen install,
-then runs this package's original check and native collector. The nested lock
+then runs this package's original check through the root package filter and
+runs the native collector. The filter keeps dependency verification under the
+root owner; `--dir tools/rust-source-facts` selects the retained standalone
+workspace and can reinstall a different peer closure before the script. The nested lock
 and workspace policy are retained standalone snapshots. They do not describe
 the executed current install: the root FMS 0.4.14 instance also has the root's
 optional EF 4.3.1 peer binding. Source Facts CI records both lock identities and

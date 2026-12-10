@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           {
             pnpm install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
-            pnpm --dir tools/rust-source-facts check
+            pnpm --filter keeper-rust-source-facts-development --fail-if-no-match run check
           } 2>&1 | tee "$KEEPER_RUST_FACTS_EVIDENCE/typescript-checks.log"
       - name: Observe the actual two native source roots
         shell: bash

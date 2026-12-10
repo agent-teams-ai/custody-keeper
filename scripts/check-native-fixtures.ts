@@ -82,7 +82,7 @@ async function rustSources(tools: Awaited<ReturnType<typeof toolEnvironment>>) {
       name === "facts" ? factsEnvironment : environment);
   }
   await run("facts-build", "cargo", ["+1.97.1", "build", "--locked", "--jobs", "1", "--manifest-path", "tools/rust-source-facts/Cargo.toml"]);
-  await run("facts-typescript-tests", "pnpm", ["--dir", "tools/rust-source-facts", "check"], factsEnvironment);
+  await run("facts-typescript-tests", "pnpm", ["--filter", "keeper-rust-source-facts-development", "--fail-if-no-match", "run", "check"], factsEnvironment);
   await collect({ root, evidence: join(evidence, "observed"), rustc: tools.rustc, cargo: tools.cargo,
     producer: join(evidence, "cargo-target/debug/keeper-rust-source-facts"), cargoHome: tools.cargoHome });
   const mapped = checkKeeperModuleCandidate({ root, observed: join(evidence, "observed") });
