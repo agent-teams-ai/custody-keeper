@@ -129,6 +129,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4
         with:
           version: '11.25.0'
+          package_json_file: client-fixture/package.json
           run_install: false
       - name: Install and strictly check the packed development consumer
         shell: bash
@@ -343,6 +344,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4
         with:
           version: '11.25.0'
+          package_json_file: client-fixture/package.json
           run_install: false
       - name: Fetch the externally identified raw ZIP without extracting it
         shell: bash
@@ -417,6 +419,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4
         with:
           version: '11.25.0'
+          package_json_file: client-fixture/package.json
           run_install: false
       - name: Authenticate current artifacts and re-read the original failure
         id: eligible

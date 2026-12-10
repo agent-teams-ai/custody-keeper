@@ -24,6 +24,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Initialize source and failure evidence before tool setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'KEEPER_BOOTSTRAP_EVIDENCE=%s/keeper-bootstrap-%s-%s\n' "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          mkdir -p evidence/bootstrap
+          git rev-parse HEAD > evidence/bootstrap/source.txt
+          git rev-parse HEAD^{tree} >> evidence/bootstrap/source.txt
+          sha256sum pnpm-lock.yaml client-fixture/pnpm-lock.yaml tools/rust-source-facts/pnpm-lock.yaml >> evidence/bootstrap/source.txt
       - name: Select original native-consumer Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
@@ -32,6 +41,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           version: '11.25.0'
+          package_json_file: client-fixture/package.json
           run_install: false
       - name: Retain the original executable paths
         shell: bash
@@ -61,14 +71,10 @@ jobs:
         shell: bash
         run: |
           rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
-          printf 'KEEPER_BOOTSTRAP_EVIDENCE=%s/keeper-bootstrap-%s-%s\n' "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
           printf 'CARGO_HOME=%s/keeper-bootstrap-cargo\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/keeper-bootstrap-cargo" evidence/bootstrap
-          git rev-parse HEAD > evidence/bootstrap/source.txt
-          git rev-parse HEAD^{tree} >> evidence/bootstrap/source.txt
+          mkdir -p "$RUNNER_TEMP/keeper-bootstrap-cargo"
           node --version >> evidence/bootstrap/source.txt
           pnpm --version >> evidence/bootstrap/source.txt
-          sha256sum pnpm-lock.yaml client-fixture/pnpm-lock.yaml tools/rust-source-facts/pnpm-lock.yaml >> evidence/bootstrap/source.txt
       - name: Execute the complete native script route
         run: pnpm run check
       - name: Retain source, failures and original process observations
@@ -78,9 +84,9 @@ jobs:
           name: repository-quality-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             evidence/
-            ${{ env.KEEPER_BOOTSTRAP_EVIDENCE }}/
-            !${{ env.KEEPER_BOOTSTRAP_EVIDENCE }}/cargo-target/
-            !${{ env.KEEPER_BOOTSTRAP_EVIDENCE }}/borrowed-ef-tools/
+            ${{ runner.temp }}/keeper-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}/
+            !${{ runner.temp }}/keeper-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}/cargo-target/
+            !${{ runner.temp }}/keeper-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}/borrowed-ef-tools/
           if-no-files-found: error
           retention-days: 30
 
