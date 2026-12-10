@@ -166,9 +166,8 @@ impl Owner {
         // checked here, after pipe preparation and immediately before spawn.
         if let Some(deadline) = &self.deadline {
             let boot = clock::boot_id().map_err(|_| "clock_identity_unavailable")?;
-            let remaining = deadline
-                .remaining(&boot)
-                .map_err(|_| "original_deadline_refused")?;
+            let remaining =
+                clock::remaining(deadline, &boot).map_err(|_| "original_deadline_refused")?;
             if remaining == 0 || remaining > 5000 {
                 return Err("original_deadline_refused");
             }

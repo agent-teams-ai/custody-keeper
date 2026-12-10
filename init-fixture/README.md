@@ -75,6 +75,15 @@ original wait, group absence and stream closure within its budget, init emits
 `cleanup_debt: true` and exits 2. The outer keeper remains responsible for that
 holder; process exit or a transport failure cannot mint a successful release.
 
+The serialized four-field Rust data type is owned by `deadline::Deadline` and
+remains available through the `clock::Deadline` re-export. OS-dependent budget
+observation is the static `clock::remaining(&Deadline, boot)` function. The former
+inherent `Deadline::remaining` method is removed; all five repository
+call sites use the static function. This source API change does not assert
+compatibility for unreviewed external Rust callers. The wire data, clock identity
+checks, error order and original budgets are unchanged. This source separation
+does not establish FMS adoption or a production native profile.
+
 ## Six native cases and focused regression checks
 
 The client uses literal JSON instead of importing the owner's request DTOs.

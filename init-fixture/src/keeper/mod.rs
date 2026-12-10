@@ -325,7 +325,8 @@ impl Session {
                         self.send(&json!({"kind":"dispatch_retained","deadline":original.deadline,"observation":self.latest}));
                     }
                 } else {
-                    let remaining = permit.deadline.remaining(&binding.daemon.peer.boot_id);
+                    let remaining =
+                        clock::remaining(&permit.deadline, &binding.daemon.peer.boot_id);
                     if !remaining.is_ok_and(|value| (100..=5000).contains(&value)) {
                         self.refuse("original_deadline_refused");
                     } else {

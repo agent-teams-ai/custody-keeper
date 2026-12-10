@@ -514,13 +514,7 @@ impl Journal {
         if self.record.cutoff || self.record.terminal {
             return Err(io::Error::other("original_attempt_cutoff"));
         }
-        if self
-            .record
-            .preparation
-            .deadline
-            .remaining(&clock::boot_id()?)?
-            == 0
-        {
+        if clock::remaining(&self.record.preparation.deadline, &clock::boot_id()?)? == 0 {
             return Err(io::Error::other("original_preparation_deadline_expired"));
         }
         Ok(())
@@ -564,7 +558,7 @@ impl Journal {
             .workload
             .as_ref()
             .ok_or_else(|| io::Error::other("workload_intent_required"))?;
-        if workload.permit.deadline.remaining(&clock::boot_id()?)? == 0 {
+        if clock::remaining(&workload.permit.deadline, &clock::boot_id()?)? == 0 {
             return Err(io::Error::other("original_workload_deadline_expired"));
         }
         Ok(())

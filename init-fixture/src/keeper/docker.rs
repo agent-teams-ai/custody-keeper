@@ -537,7 +537,7 @@ impl Docker {
         // Identity reads can consume time. The authority check belongs here,
         // immediately before the original lifecycle command, not only outside.
         authorize()?;
-        let remaining = deadline.remaining(&clock::boot_id()?)?;
+        let remaining = clock::remaining(deadline, &clock::boot_id()?)?;
         if remaining == 0 {
             return Err(io::Error::other("original_preparation_deadline_expired"));
         }

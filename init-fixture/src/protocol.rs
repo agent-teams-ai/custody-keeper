@@ -54,7 +54,7 @@ pub enum Command {
     },
     StartBefore {
         launch: Launch,
-        deadline: crate::clock::Deadline,
+        deadline: crate::deadline::Deadline,
     },
     Write {
         bytes_hex: String,
@@ -126,7 +126,7 @@ pub struct Observation {
     pub attempt: Option<String>,
     pub purpose: Option<String>,
     pub lifetime_ms: Option<u64>,
-    pub absolute_deadline: Option<crate::clock::Deadline>,
+    pub absolute_deadline: Option<crate::deadline::Deadline>,
     pub elapsed_ms: u64,
     pub stdin_closed: bool,
     pub root_reaped: bool,

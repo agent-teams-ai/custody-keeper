@@ -1,15 +1,6 @@
 //! Same-boot CLOCK_MONOTONIC TEST deadline. No suspend or wall-time guarantee.
-use serde::{Deserialize, Serialize};
+pub use crate::deadline::Deadline;
 use std::io;
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Deadline {
-    pub clock: String,
-    pub boot_id: String,
-    pub time_namespace: String,
-    pub expires_ms: u64,
-}
 
 pub fn now_ms() -> io::Result<u64> {
     let mut time: libc::timespec = unsafe { std::mem::zeroed() };
@@ -46,16 +37,15 @@ pub fn time_namespace() -> io::Result<String> {
     Ok(value.to_owned())
 }
 
-impl Deadline {
-    pub fn remaining(&self, boot: &str) -> io::Result<u64> {
-        if self.clock != "CLOCK_MONOTONIC"
-            || self.boot_id != boot
-            || self.time_namespace != time_namespace()?
-        {
-            return Err(io::Error::other("clock_identity_mismatch"));
-        }
-        self.expires_ms
-            .checked_sub(now_ms()?)
-            .ok_or_else(|| io::Error::other("original_deadline_expired"))
+pub fn remaining(deadline: &Deadline, boot: &str) -> io::Result<u64> {
+    if deadline.clock != "CLOCK_MONOTONIC"
+        || deadline.boot_id != boot
+        || deadline.time_namespace != time_namespace()?
+    {
+        return Err(io::Error::other("clock_identity_mismatch"));
     }
+    deadline
+        .expires_ms
+        .checked_sub(now_ms()?)
+        .ok_or_else(|| io::Error::other("original_deadline_expired"))
 }

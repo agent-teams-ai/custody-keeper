@@ -7,6 +7,8 @@ pub mod clock;
 #[doc(hidden)]
 pub mod control;
 #[doc(hidden)]
+pub mod deadline;
+#[doc(hidden)]
 pub mod protocol;
 #[doc(hidden)]
 pub mod unix;
