@@ -1,7 +1,9 @@
 # Responsive Create wait — closed TEST successor
 
-Status: implemented and locally source-qualified; hosted native qualification
-is still pending. Base is
+Status: the corrected native fixture and fresh relocation have executed as
+recorded below. Every Runtime caller successor still requires its own complete
+joint qualification; the current PR and original run artifacts own that result.
+The implementation base is
 `8f2ca73dcc39e970f3098b34d76d2ada889c79c5`, tree
 `f419d31b7a7f77e7a6cd8cbfd7c07ab78f3796a0`. This deliberately changes the
 normal Create capture window within the selected disposable Linux TEST lane.
@@ -145,3 +147,38 @@ negative hold-and-discard mode stays unchanged. The existing three-second I/O,
 There is no second request, deadline renewal or owner-contract change. The
 positive case must prove real full delivery and its own Prepared/cleanup; the
 complete native chain must execute again on this corrected source.
+
+## Corrected native export and Runtime input successor
+
+Corrected Keeper `c8d167f27af90b073507cba8636b525f48b14029` has tree
+`dfe421c651f0888ca7aba524d3761d175bd57f39`.
+[Source Facts 48528015128/1](https://github.com/agent-teams-ai/custody-keeper/actions/runs/48528015128/attempts/1)
+passed its 17 Rust and 18 TypeScript tests and complete source/finite checks.
+In [Native 48528015726/1](https://github.com/agent-teams-ai/custody-keeper/actions/runs/48528015726/attempts/1),
+the original native gate, all nine Keeper test functions and all four fresh
+relocation cases passed. The delayed real reply and all new cutoff cases
+executed. The whole workflow nevertheless failed in the Runtime consumer's
+stable-payload check before its image load or native acquisition; its three
+PostgreSQL/native cases did not execute. Preserve that original failure.
+
+The independently inspected creation export is artifact `16397507931`, ZIP
+SHA-256 `60536d5e539b035fe20205b6b6958f4ca6d30f730ca9617deb14e5eaaf5ed8eb`.
+Its original 5122-byte manifest has SHA-256
+`e94e06cea8f925b7b227ba161f53172e142ea58f54d09ed552c72a13bcebbe66`.
+The native keeper/init bytes changed under the reviewed Create successor;
+the two SDK archives, payload and bootstrap bytes stayed unchanged.
+
+The caller now pins independently reviewed Runtime
+`a79fd2ad7a700f8dec3fcc91ed09aef779e69189`. That narrow TEST successor records
+this exact creation export and its original manifest. It preserves the stable
+six-member payload check, current-run image binding, original owner load,
+same-run producer/consumer source guards and all three PostgreSQL/native cases.
+This Keeper checkpoint changes only that immutable caller pin and this record.
+
+Qualification requires a fresh original native campaign and relocation on the
+new caller, then exactly three PostgreSQL/native passes without skips, together
+with the ordinary Runtime gates. Runtime may retain this qualified candidate
+pin across an independently verified identical-tree merge, as its existing
+delivery contract permits; the resulting-main checks remain separate evidence.
+No previous run qualifies the new caller. Earlier unknown outcomes and cleanup
+debts, Draft/no-merge, bootstrap and production boundaries remain unchanged.
