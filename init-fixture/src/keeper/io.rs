@@ -479,15 +479,68 @@ impl Drop for ChildIo {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum CaptureEvent {
+    Poll,
+    Cutoff,
+}
+
 pub fn capture(command: Command, timeout: Duration) -> io::Result<(ExitStatus, Vec<u8>, Vec<u8>)> {
     let mut child = ChildIo::spawn(command)?;
+    child.input.take();
+    let opened = Instant::now();
+    capture_owned(child, opened, opened + timeout, |_| Ok(()))
+}
+
+/// Create alone selects an absolute limit before spawn. Neither progress nor
+/// controller input renews it; the original owner also checks before success.
+pub fn capture_until(
+    command: Command,
+    opened: Instant,
+    until: Instant,
+    mut authorize: impl FnMut(CaptureEvent) -> io::Result<()>,
+) -> io::Result<(ExitStatus, Vec<u8>, Vec<u8>)> {
+    let mut check = |event| {
+        authorize(event)?;
+        if matches!(event, CaptureEvent::Poll) && Instant::now() >= until {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "original_cli_deadline",
+            ));
+        }
+        Ok(())
+    };
+    if let Err(error) = check(CaptureEvent::Poll) {
+        let _ = check(CaptureEvent::Cutoff);
+        return Err(error);
+    }
+    let child = match ChildIo::spawn(command) {
+        Ok(child) => child,
+        Err(error) => {
+            let _ = check(CaptureEvent::Cutoff);
+            return Err(error);
+        }
+    };
+    capture_owned(child, opened, until, check)
+}
+
+fn capture_owned(
+    mut child: ChildIo,
+    opened: Instant,
+    until: Instant,
+    mut authorize: impl FnMut(CaptureEvent) -> io::Result<()>,
+) -> io::Result<(ExitStatus, Vec<u8>, Vec<u8>)> {
     child.input.take();
     let mut out = Vec::new();
     let mut err = Vec::new();
     let mut closed = [false, false];
-    let opened = Instant::now();
-    let until = opened + timeout;
     loop {
+        if let Err(error) = authorize(CaptureEvent::Poll) {
+            let _ = authorize(CaptureEvent::Cutoff);
+            return Err(capture_failure(
+                error, &mut child, &out, &err, closed, opened,
+            ));
+        }
         let mut failure = None;
         for (i, (file, bytes)) in [(&mut child.output, &mut out), (&mut child.error, &mut err)]
             .into_iter()
@@ -507,22 +560,31 @@ pub fn capture(command: Command, timeout: Duration) -> io::Result<(ExitStatus, V
             }
         }
         if let Some(error) = failure {
+            let _ = authorize(CaptureEvent::Cutoff);
             return Err(capture_failure(
                 error, &mut child, &out, &err, closed, opened,
             ));
         }
         match child.poll() {
             Ok(Some(status)) if closed.iter().all(|value| *value) => {
+                if let Err(error) = authorize(CaptureEvent::Poll) {
+                    let _ = authorize(CaptureEvent::Cutoff);
+                    return Err(capture_failure(
+                        error, &mut child, &out, &err, closed, opened,
+                    ));
+                }
                 return Ok((status, out, err));
             }
             Ok(_) => {}
             Err(error) => {
+                let _ = authorize(CaptureEvent::Cutoff);
                 return Err(capture_failure(
                     error, &mut child, &out, &err, closed, opened,
                 ));
             }
         }
         if Instant::now() >= until {
+            let _ = authorize(CaptureEvent::Cutoff);
             return Err(capture_failure(
                 io::Error::new(io::ErrorKind::TimedOut, "original_cli_deadline"),
                 &mut child,

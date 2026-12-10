@@ -12,6 +12,7 @@ pub use io_probe::run as run_child_io_probe;
 use journal::{Journal, Point};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::io::{self as stdio, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -191,6 +192,7 @@ struct Session {
     frontend: Queue,
     backend: Queue,
     frontend_input: Lines,
+    preparation_pending: VecDeque<Value>,
     stdout: Lines,
     stderr: Lines,
 }
@@ -222,6 +224,7 @@ impl Session {
             frontend: Queue::new(FRONT_LIMIT),
             backend: Queue::new(FRAME_LIMIT),
             frontend_input: Lines::default(),
+            preparation_pending: VecDeque::new(),
             stdout: Lines::default(),
             stderr: Lines::default(),
         }
@@ -279,6 +282,52 @@ impl Session {
                     && value["absolute_deadline"].is_null()
             }
         }
+    }
+
+    fn preparation_control(
+        &mut self,
+        control: &mut Control,
+        journal: &mut Journal,
+    ) -> stdio::Result<()> {
+        let result = (|| {
+            journal.preparation_authority()?;
+            loop {
+                let before = self.frontend_input.total;
+                let frame = self.frontend_input.next(control)?;
+                // Bound all bytes read during preparation, including partial
+                // input and buffered frames, rather than only parsed values.
+                if self.frontend_input.total > FRAME_LIMIT as u64 {
+                    return Err(stdio::Error::other("preparation_input_limit"));
+                }
+                if self.frontend_input.eof {
+                    return Err(stdio::Error::other("original_controller_lost"));
+                }
+                if let Some(value) = frame {
+                    if self.preparation_pending.len() >= 64 {
+                        return Err(stdio::Error::other("frontend_command_limit"));
+                    }
+                    if let Ok(envelope) = serde_json::from_value::<ClientRequest>(value.clone())
+                        && envelope.protocol_version == client_protocol::VERSION
+                        && matches!(envelope.request, Request::Stop)
+                    {
+                        return Err(stdio::Error::new(
+                            stdio::ErrorKind::Interrupted,
+                            "controller_stop",
+                        ));
+                    }
+                    self.preparation_pending.push_back(value);
+                } else if self.frontend_input.total == before {
+                    break;
+                }
+                // Drain queued complete Stop even behind Query/partial reads.
+                // The lifetime count/byte bounds make this nonblocking finite work.
+            }
+            journal.preparation_authority()
+        })();
+        if result.is_err() {
+            journal.record.cutoff = true;
+        }
+        result
     }
 
     fn request(
@@ -425,7 +474,11 @@ impl Session {
                 if self.frontend.flush(control).is_err() {
                     self.lose_controller(child, now, journal);
                 } else {
-                    match self.frontend_input.next(control) {
+                    let frame = match self.preparation_pending.pop_front() {
+                        Some(value) => Ok(Some(value)),
+                        None => self.frontend_input.next(control),
+                    };
+                    match frame {
                         Ok(Some(value)) => {
                             if let Err(error) = self.request(value, binding, config, journal) {
                                 if error.kind() == stdio::ErrorKind::Interrupted {
@@ -913,8 +966,17 @@ pub fn run() -> stdio::Result<()> {
         return Err(error);
     }
     let preparation_deadline = journal.record.preparation.deadline.clone();
-    let id = match docker.create(&spec, relay.as_ref(), &preparation_deadline, || {
-        journal.preparation_authority()
+    let mut session = Session::new();
+    let id = match docker.create(&spec, relay.as_ref(), &preparation_deadline, |event| {
+        match event {
+            io::CaptureEvent::Poll => session.preparation_control(&mut control, &mut journal),
+            io::CaptureEvent::Cutoff => {
+                // In-memory latch precedes original-handle cleanup. No ACK,
+                // probe or secondary error can replace the capture failure.
+                journal.record.cutoff = true;
+                Ok(())
+            }
+        }
     }) {
         Ok(id) => id,
         Err(error) => {
@@ -927,7 +989,6 @@ pub fn run() -> stdio::Result<()> {
             return Err(error);
         }
     };
-    let mut session = Session::new();
     let mut binding = None;
     let mut backend: Option<ChildIo> = None;
     let mut attach_attempted = false;
@@ -960,7 +1021,7 @@ pub fn run() -> stdio::Result<()> {
         journal.record.facts.init = journal::InitFact::Unknown;
         journal.commit(Point::InitStartIntent)?;
         docker.same_daemon()?;
-        journal.preparation_authority()?;
+        session.preparation_control(&mut control, &mut journal)?;
         // Docker CLI v28's start -ai establishes attach before ContainerStart.
         // No signal forwarding is invoked by this owner: stdin EOF comes first.
         attach_attempted = true;

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { isProcessRuntimeError, type ProcessExecutor } from 'node-or-bun';
 
 const LIMIT = 65536;
+const CURRENT_NORMAL_CREATE_CAPTURE_MS = 8000;
 const ATTEMPT = 'ts-node-positive';
 const FORMAT = '{"type":{{json .Type}},"action":{{json .Action}},"id":{{json .Actor.ID}},' +
   '"name":{{json (index .Actor.Attributes "name")}},"image":{{json (index .Actor.Attributes "image")}},' +
@@ -71,10 +72,10 @@ export async function observeFailedCreateEvents(input: Input, executor: ProcessE
     const separator = value.error.indexOf(']: '); assert.ok(separator > 0);
     const failure = object(JSON.parse(value.error.slice(separator + 3)));
     assert.equal(failure.reason, 'original_cli_deadline');
-    // Native capture checks its unchanged deadline between polls. The measured
-    // elapsed time can therefore exceed the 3000 ms budget (observed: 3001 ms).
+    // Qualify only this source's full normal Create window. Polling can overshoot
+    // the cap; a shorter preparation expiry or control loss is not this sample.
     const elapsed = failure.elapsed_ms;
-    assert.ok(typeof elapsed === 'number' && Number.isSafeInteger(elapsed) && elapsed >= 3000);
+    assert.ok(typeof elapsed === 'number' && Number.isSafeInteger(elapsed) && elapsed >= CURRENT_NORMAL_CREATE_CAPTURE_MS);
     assert.equal(failure.original_child_joined, true);
     assert.equal(failure.original_handle, 'child_self_pidfd_before_exec');
     record.selectorStage = 'intent';
@@ -179,7 +180,7 @@ export function coldCreateEligibility(evidenceRoot: string, artifactId: string,
     assert.equal(failure.reason, 'original_cli_deadline'); assert.equal(failure.original_child_joined, true);
     assert.equal(failure.original_handle, 'child_self_pidfd_before_exec');
     const elapsed = failure.elapsed_ms;
-    assert.ok(typeof elapsed === 'number' && Number.isSafeInteger(elapsed) && elapsed >= 3000);
+    assert.ok(typeof elapsed === 'number' && Number.isSafeInteger(elapsed) && elapsed >= CURRENT_NORMAL_CREATE_CAPTURE_MS);
     assert.equal(diagnostic.originalObservedCliElapsedMs, elapsed);
     const intent = object(value.create_intent), spec = object(intent.spec), observed = object(diagnostic.originalIntent);
     assert.equal(intent.relay, null); assert.deepEqual(intent.target, value.daemon);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ const facts: ProcessRunResult['facts'] = { initiatingCause: 'exit', completionRe
   observedExit: { exitCode: 0, signal: null }, lateFailureCodes: [], outputBounded: true, incompleteCustody: false };
 const result = (stdout: string): ProcessRunResult => ({ stdout, stderr: '', exitCode: 0, signal: null, facts });
 
-async function fixture(t: TestContext, elapsed = 3000) {
+async function fixture(t: TestContext, elapsed = 8000) {
   const evidenceRoot = await mkdtemp(join(tmpdir(), 'custody-create-diagnostic-'));
   t.after(async () => { await rm(evidenceRoot, { recursive: true, force: true }); });
   const root = join(evidenceRoot, 'ts-node-positive');
@@ -39,7 +40,7 @@ async function fixture(t: TestContext, elapsed = 3000) {
 }
 
 test('failed-create observation sends one bounded read-only query and keeps generation/progress unknown', async t => {
-  const f = await fixture(t, 3001), requests: Request[] = [], saved: Readonly<Record<string, unknown>>[] = [];
+  const f = await fixture(t, 8001), requests: Request[] = [], saved: Readonly<Record<string, unknown>>[] = [];
   const executor: ProcessExecutor = { run: async request => { requests.push(request); return result(`${JSON.stringify(f.event)}\n`); } };
   await observeFailedCreateEvents(f.input, executor, value => saved.push(value));
   assert.equal(requests.length, 1); const request = requests[0]; assert.ok(request);
@@ -50,7 +51,7 @@ test('failed-create observation sends one bounded read-only query and keeps gene
   for (const filter of ['type=container', 'event=create', `container=${f.event.name}`, `label=custody.test.attempt=${f.event.attempt}`,
     `label=custody.test.nonce=${f.event.nonce}`, `label=custody.test.create=${f.event.fingerprint}`]) assert.ok(request.args.includes(filter));
   const record = saved[0]; assert.ok(record);
-  assert.equal(record.originalObservedCliElapsedMs, 3001);
+  assert.equal(record.originalObservedCliElapsedMs, 8001);
   assert.deepEqual(record.matchingObservedEvents, [f.event]); assert.equal(record.rejectedEventCount, 0);
   assert.equal(record.generationQualified, false); assert.equal(record.originalDaemonProgress, 'unknown');
   assert.equal(record.originalRelease, 'unknown'); assert.equal(record.originalCleanupDebt, true); assert.equal(record.rawOutputRetained, false);
@@ -65,6 +66,24 @@ test('failed-create observation sends one bounded read-only query and keeps gene
   assert.equal(coldCreateEligibility(f.input.evidenceRoot, '2', zipSha, source).status, 'NOT_EXECUTED');
   assert.equal(coldCreateEligibility(f.input.evidenceRoot, '1', zipSha, { ...source, attempt: '2' }).status, 'NOT_EXECUTED');
   const originalReport = await readFile(f.path, 'utf8');
+  // Keep both digests and elapsed fields consistent: refusal must come from
+  // the current cap, not from an unrelated report/diagnostic mismatch.
+  for (const elapsed of [3000, 3001, 7999]) {
+    const report = JSON.parse(originalReport) as Record<string, unknown>;
+    report.error = `docker_command ["create", "controlled"]: ${JSON.stringify({ reason: 'original_cli_deadline', elapsed_ms: elapsed,
+      original_child_joined: true, original_handle: 'child_self_pidfd_before_exec' })}`;
+    const changed = JSON.stringify(report);
+    await writeFile(f.path, changed);
+    await writeFile(join(f.input.evidenceRoot, 'failed-create-events.json'), JSON.stringify({ ...record,
+      originalReportSha256: createHash('sha256').update(changed).digest('hex'), originalObservedCliElapsedMs: elapsed }));
+    assert.equal(coldCreateEligibility(f.input.evidenceRoot, '1', zipSha, source).status, 'NOT_EXECUTED', String(elapsed));
+    let calls = 0;
+    const rejected: Readonly<Record<string, unknown>>[] = [];
+    await observeFailedCreateEvents(f.input, { run: async () => { calls += 1; return result(''); } }, value => rejected.push(value));
+    assert.equal(calls, 0); assert.equal(rejected[0]?.selectorStage, 'original_failure');
+    assert.equal(rejected[0]?.status, 'candidate_unavailable');
+  }
+  await writeFile(join(f.input.evidenceRoot, 'failed-create-events.json'), JSON.stringify(record));
   await writeFile(f.path, originalReport + '\n');
   assert.equal(coldCreateEligibility(f.input.evidenceRoot, '1', zipSha, source).status, 'NOT_EXECUTED');
   await rm(f.path);

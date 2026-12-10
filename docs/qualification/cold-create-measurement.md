@@ -1,5 +1,11 @@
 # Cold Create phase measurement — native TEST candidate
 
+This document retains the measurement increments through `8f2ca73`. Their
+unchanged three-second command bound describes those historical increments.
+The later [responsive Create successor](create-wait-successor.md) explicitly
+changes only normal Create capture; the relay's three-second response-I/O bound
+and eight-second passive observer remain unchanged and grant no command authority.
+
 Status at source preparation: candidate; no native qualification is claimed.
 Executed checks are retained separately on the owning pull request.
 The initial measurement increment was prepared from published `b201bdb5d493ed25263f7fbc899be276810bdc96`

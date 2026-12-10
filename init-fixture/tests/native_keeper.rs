@@ -573,6 +573,9 @@ impl Fixture {
     fn send_wire(&mut self, value: &Value) {
         let mut bytes = serde_json::to_vec(value).unwrap();
         bytes.push(b'\n');
+        self.send_bytes(&bytes);
+    }
+    fn send_bytes(&mut self, bytes: &[u8]) {
         let until = Instant::now() + Duration::from_secs(3);
         let mut offset = 0;
         while offset < bytes.len() {
@@ -593,7 +596,9 @@ impl Fixture {
         }
     }
     fn next(&mut self) -> Value {
-        let until = Instant::now() + Duration::from_secs(8);
+        self.next_until(Instant::now() + Duration::from_secs(8))
+    }
+    fn next_until(&mut self, until: Instant) -> Value {
         loop {
             if let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
                 let value: Value =
@@ -663,7 +668,14 @@ impl Fixture {
         .unwrap();
     }
     fn prepared(&mut self) -> Value {
-        let value = self.matching(|value| value["kind"] == "prepared");
+        // Preparation observation, not authority renewal or a general reply wait.
+        let until = Instant::now() + Duration::from_secs(35);
+        let value = loop {
+            let value = self.next_until(until);
+            if value["kind"] == "prepared" {
+                break value;
+            }
+        };
         assert_eq!(value["protocol_version"], 1);
         assert_eq!(value["clock_observation"]["clock"], "CLOCK_MONOTONIC");
         assert_eq!(

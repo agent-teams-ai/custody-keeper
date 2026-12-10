@@ -441,10 +441,18 @@ impl Docker {
         super::identity_reader::remaining_limit(self.cleanup_expires_ms)
     }
     fn run_at(&self, endpoint: &str, args: &[&str], limit: Duration) -> io::Result<Vec<u8>> {
-        let (status, output, error) = bounded::capture(self.command_at(endpoint, args), limit)
-            .map_err(|error| {
-                io::Error::new(error.kind(), format!("docker_command {args:?}: {error}"))
-            })?;
+        Self::command_output(
+            args,
+            bounded::capture(self.command_at(endpoint, args), limit),
+        )
+    }
+    fn command_output(
+        args: &[&str],
+        captured: io::Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>)>,
+    ) -> io::Result<Vec<u8>> {
+        let (status, output, error) = captured.map_err(|error| {
+            io::Error::new(error.kind(), format!("docker_command {args:?}: {error}"))
+        })?;
         if !status.success() {
             return Err(io::Error::other(format!(
                 "docker_command {args:?} status={status} stdout_bytes={} stderr_bytes={} stderr_excerpt={}",
@@ -472,9 +480,9 @@ impl Docker {
         spec: &CreateSpec,
         relay: Option<&RelayRoute>,
         deadline: &clock::Deadline,
-        mut authorize: impl FnMut() -> io::Result<()>,
+        mut authorize: impl FnMut(bounded::CaptureEvent) -> io::Result<()>,
     ) -> io::Result<String> {
-        authorize()?;
+        authorize(bounded::CaptureEvent::Poll)?;
         spec.validate()?;
         self.same_daemon()?;
         if let Some(route) = relay {
@@ -536,7 +544,7 @@ impl Docker {
         ]);
         // Identity reads can consume time. The authority check belongs here,
         // immediately before the original lifecycle command, not only outside.
-        authorize()?;
+        authorize(bounded::CaptureEvent::Poll)?;
         let remaining = clock::remaining(deadline, &clock::boot_id()?)?;
         if remaining == 0 {
             return Err(io::Error::other("original_preparation_deadline_expired"));
@@ -544,10 +552,17 @@ impl Docker {
         let endpoint = relay.map_or(self.daemon.endpoint.as_str(), |route| {
             route.endpoint.as_str()
         });
-        let output = self.run_at(
-            endpoint,
-            &args.iter().map(String::as_str).collect::<Vec<_>>(),
-            Duration::from_millis(remaining.min(3000)),
+        let opened = std::time::Instant::now();
+        let until = opened + Duration::from_millis(remaining.min(8000));
+        let arguments: Vec<_> = args.iter().map(String::as_str).collect();
+        let output = Self::command_output(
+            &arguments,
+            bounded::capture_until(
+                self.command_at(endpoint, &arguments),
+                opened,
+                until,
+                &mut authorize,
+            ),
         )?;
         let id = std::str::from_utf8(&output)
             .map_err(|_| io::Error::other("invalid_create_reply"))?

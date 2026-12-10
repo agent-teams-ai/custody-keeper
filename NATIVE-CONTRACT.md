@@ -193,12 +193,16 @@ fixture schema, not the production protocol or journal compatibility contract.
 Use the existing [atomic replacement primitive](fixture-oracle/crates/atomic-state-file/src/lib.rs),
 Guardian lock pattern, init owner and already vendored SHA-256 closure. Keep the
 frozen oracle files unchanged. Journal durability is process-crash-only, without
-an fsync or power-loss claim. Keep existing per-command three-second, hello
-two-second, workload at-most-five-second and cleanup bounds unchanged.
+an fsync or power-loss claim. Keep the hello two-second, workload
+at-most-five-second and cleanup bounds unchanged. The explicit responsive Create
+successor below replaces only the normal Create capture cap; every other command
+retains its three-second cap.
 
 Recheck the original preparation expiry, clock identity and cutoff after every
-held journal ACK or blocking identity step and immediately before actual Create
-or init start; an outer check before an internal `same_daemon()` is insufficient.
+held journal ACK or blocking identity step, during Create capture and immediately
+before actual Create or init start; an outer check before an internal
+`same_daemon()` is insufficient. The Create owner also reads bounded Stop/control
+input during that wait and before accepting success.
 Recheck the workload permit after its ACK and before forwarding Start; init also
 checks the same expiry immediately before spawn. Reopening never creates a fresh
 preparation/workload duration. Delayed recovery gets a separate 45,000 ms
@@ -207,6 +211,26 @@ Every newly started probe/command checks its remaining budget; capture bounds
 stay at three seconds or the smaller remainder. Original-handle join retains its
 separate existing bound. This does not renew workload/preparation permission or
 promise a hard real-time total wall-clock limit.
+
+#### Responsive Create wait — explicit TEST successor
+
+The [reviewed successor plan](docs/qualification/create-wait-successor.md)
+deliberately replaces the previous three-second normal Create cap with a fixed
+eight-second capture window, bounded by the same original preparation expiry.
+Fix its deadline before the original spawn; never renew it after progress,
+controller input or a reply. The short preparation fault profile remains short.
+Eight seconds is a selected finite TEST budget, not a measured tail-latency
+guarantee or an established cause of the historical Docker failures.
+
+Use the existing Child/pidfd owner and bounded I/O loop. Its Create-only guard
+observes original authority, real controller loss and strict versioned Stop on
+each tick and immediately before success. Set cutoff before cleanup. Retain
+partial input and bounded non-Stop frames for the existing Session without
+executing Dispatch/Write during preparation. Check pending Stop again before
+actual init start. No second Create, reconnect or replay is permitted; late
+outcomes retain their independent unknown/debt facts. Existing cleanup and all
+non-Create capture limits remain unchanged. Exact-source native qualification
+is required; this successor grants no production or repository admission.
 
 ### Ordered journal and effect boundaries
 
@@ -626,8 +650,10 @@ helper; production profile and release admission remain separate.
 
 The relocation harness may retain one failure-only event observation after its
 original native consumer/rescue and signing cleanup attempt. The fixed positive
-Node case must have retained an unknown create outcome at the original 3-second
-CLI deadline. Its regular, no-follow report/config reads stay within the canonical
+Node case must have retained an unknown create outcome at this source's original
+normal Create CLI deadline (eight seconds under the explicit successor; the
+retained earlier campaigns used three). Shorter preparation expiry or controller
+loss is not eligible for this sample. Its regular, no-follow report/config reads stay within the canonical
 owned private attempt. These reads and the single read-only Docker events command
 each have a 64 KiB bound; the command has a 3-second bound
 and strict UTF-8. It queries a completed wall-time window on the selected endpoint

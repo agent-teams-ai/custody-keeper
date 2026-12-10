@@ -172,9 +172,10 @@ export NATIVE_KEEPER_IMAGE="$native_init_image"
 export NATIVE_KEEPER_EVIDENCE="$native_init_evidence/keeper"
 export NATIVE_KEEPER_EXECUTABLE="$CARGO_TARGET_DIR/debug/custody-keeper-fixture"
 export NATIVE_KEEPER_INIT_EXECUTABLE="$CARGO_TARGET_DIR/debug/custody-init-fixture"
-# Aggregate TEST ceiling only: 30 keeper attempts, six lifecycle functions plus
+# Aggregate TEST ceiling only: 35 keeper attempts, six lifecycle functions plus
 # the original eight carrier scenarios, independent readback and a real 30s
-# expired-preparation recovery window. Per-command 3s, hello 2s, workload <=5s
+# expired-preparation recovery window. Create-only 8s, other commands 3s,
+# hello 2s, workload <=5s
 # and each cleanup-attempt authority remain unchanged. The 15min job is retained.
 timeout --signal=KILL 600s "$native_init_root/native-keeper-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/keeper/native-tests.log"
 python3 - "$native_init_evidence/keeper/native-tests.log" <<'PY'

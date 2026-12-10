@@ -548,6 +548,15 @@ fn start_with_observer(
     mode: &str,
     cold_observer: bool,
 ) -> (Fixture, RelayActor, Value) {
+    start_profile(case, mode, cold_observer, false)
+}
+
+fn start_profile(
+    case: &str,
+    mode: &str,
+    cold_observer: bool,
+    short: bool,
+) -> (Fixture, RelayActor, Value) {
     let socket_root = SocketRoot::new();
     let relay_endpoint = format!("unix://{}", socket_root.path.join("relay.sock").display());
     let fixture = Fixture::start_config(case, "hold", |_, config| {
@@ -562,6 +571,9 @@ fn start_with_observer(
         config["endpoint"] = json!(format!("unix://{}", target.display()));
         config["create_relay"] = json!(relay_endpoint);
         config["journal_fault"] = json!({"point":"reservation","action":"pause_after_ack"});
+        if short {
+            config["preparation_profile"] = json!("held_ack_1s");
+        }
     });
     let gate = wait_json(
         &fixture.root.join("fault-gate.json"),
@@ -573,7 +585,10 @@ fn start_with_observer(
     assert_eq!(gate["pid"], fixture.keeper.id());
     let reservation = record(&fixture, "c02-reservation.json");
     assert_eq!(reservation["preparation"], gate["original_preparation"]);
-    assert_eq!(reservation["preparation"]["profile"], "normal_30s");
+    assert_eq!(
+        reservation["preparation"]["profile"],
+        if short { "held_ack_1s" } else { "normal_30s" }
+    );
     assert!(reservation["create"].is_null());
     assert!(reservation["container_id"].is_null());
     assert!(reservation["workload"].is_null());
@@ -1013,19 +1028,38 @@ fn event_ids(observation: &Value, creates: &[&str], starts: &[&str]) {
 }
 
 fn timeout_original_create(fixture: &mut Fixture, cli: &Witness, original: &Value) -> Value {
-    let status = wait_child(&mut fixture.keeper, Duration::from_secs(8));
+    let observed = failed_original_create(
+        fixture,
+        cli,
+        original,
+        "TimedOut",
+        "original_cli_deadline",
+        10,
+    );
+    assert!(observed["capture"]["elapsed_ms"].as_u64().unwrap() >= 8000);
+    observed
+}
+
+fn failed_original_create(
+    fixture: &mut Fixture,
+    cli: &Witness,
+    original: &Value,
+    kind: &str,
+    reason: &str,
+    wait_seconds: u64,
+) -> Value {
+    let status = wait_child(&mut fixture.keeper, Duration::from_secs(wait_seconds));
     assert!(!status.success());
     let report = wait_json(&fixture.root.join("report.json"), Duration::from_secs(1));
     assert_eq!(report["create_outcome"], "unknown");
     assert_eq!(report["cleanup_debt"], true);
-    assert_eq!(report["error_kind"], "TimedOut");
+    assert_eq!(report["error_kind"], kind);
     assert_eq!(report["original_preparation"], original["preparation"]);
     assert_eq!(report["create_intent"], original["create"]);
     let error = report["error"].as_str().unwrap();
     assert!(error.starts_with("docker_command [\"create\","));
     let capture: Value = serde_json::from_str(&error[error.find('{').unwrap()..]).unwrap();
-    assert_eq!(capture["reason"], "original_cli_deadline");
-    assert!(capture["elapsed_ms"].as_u64().unwrap() >= 3000);
+    assert_eq!(capture["reason"], reason);
     assert_eq!(capture["original_child_pid"], cli.pid);
     assert_eq!(capture["original_handle"], "child_self_pidfd_before_exec");
     assert!(capture["status_before_cleanup"].is_null());
@@ -1379,6 +1413,138 @@ fn late_request(events: &Events) {
     println!("host_keeper_create_ack {observation}");
 }
 
+fn delayed_response_keeps_pending_input(events: &Events) {
+    let (mut fixture, mut relay, reservation) =
+        start("c02-create-wait-delay", "hold_create_response");
+    let held = relay.held("after_create_response");
+    let (id, response) = original_response(&relay.evidence);
+    fixture.id = Some(id.clone());
+    let cli = create_cli(&fixture, &held);
+    let original = record(&fixture, "c02-held-create-intent.json");
+    pending_create(&original);
+    route(&original, &reservation, &relay, &held["request"]);
+    fixture.send(&json!({"kind":"query"}));
+    fixture.send_wire(&json!({"protocol_version":99,"request":{"kind":"stop"}}));
+    fixture.send(&json!({"kind":"write","request_id":"early","bytes_hex":"61"}));
+    fixture.send_bytes(b"{\"protocol_version\":1,\"request\":{\"kind\":\"que");
+    let held_at = Instant::now();
+    std::thread::sleep(Duration::from_millis(3200));
+    assert!(held_at.elapsed() >= Duration::from_millis(3200));
+    assert!(fixture.keeper.try_wait().unwrap().is_none());
+    cli.signal(0);
+    let before = record(&fixture, "c02-after-old-create-cap.json");
+    pending_create(&before);
+    assert_eq!(before, original);
+    relay.release();
+    let prepared = fixture.prepared();
+    assert_eq!(prepared["binding"]["container_id"], id);
+    // Finish only after the same Lines buffer crossed into Session.
+    fixture.send_bytes(b"ry\"}}\n");
+    fixture.matching(|value| value["kind"] == "keeper_observation");
+    fixture.send(&json!({"kind":"stop"}));
+    let release = fixture.finish(true);
+    cli.wait_exit(Duration::from_secs(1));
+    assert_eq!(release["frontend_requests"], 5);
+    assert_eq!(release["refused_requests"], 2);
+    assert_eq!(release["start_frames_queued"], 0);
+    assert_eq!(release["write_frames_queued"], 0);
+    assert_eq!(release["release"]["cleanup_debt"], false);
+    let after = record(&fixture, "c02-delayed-terminal-journal.json");
+    assert_eq!(after["preparation"], reservation["preparation"]);
+    assert!(after["workload"].is_null());
+    assert_eq!(after["inputs"], json!([]));
+    let relayed = relay.finish();
+    let wire = completed_wire(&relay, &relayed, &original);
+    assert_eq!(wire["original_full_id"], id);
+    assert_eq!(wire["response_sha256"], digest(&response));
+    assert_eq!(relayed["response_discarded"], false);
+    assert_eq!(relayed["release_observed"], true);
+    let observed = events.record(&fixture, "delayed-success-final", 1, 1);
+    event_ids(&observed, &[&id], &[&id]);
+    retain(
+        &fixture.root,
+        "create-wait-observation.json",
+        &json!({"case":"delayed_success",
+        "held_at_least_ms":3200,"original_preparation":reservation["preparation"],
+        "wire":wire,"relay":relayed,"original_release":release,"events":observed}),
+    );
+}
+
+fn responsive_create_cutoff(events: &Events, selection: &str) {
+    let case = format!("c02-create-wait-{selection}");
+    let short = selection == "expiry";
+    let (mut fixture, mut relay, reservation) =
+        start_profile(&case, "hold_create_response", false, short);
+    let held = relay.held("after_create_response");
+    let (id, _) = original_response(&relay.evidence);
+    fixture.id = Some(id.clone());
+    let cli = create_cli(&fixture, &held);
+    let original = record(&fixture, "c02-held-create-intent.json");
+    pending_create(&original);
+    route(&original, &reservation, &relay, &held["request"]);
+    assert_eq!(held["request"]["client_delivery_bytes"], 0);
+    let triggered = Instant::now();
+    let (kind, reason) = match selection {
+        "stop" => {
+            fixture.send_bytes(b"{\"protocol_version\":1,\"request\":{\"kind\":\"query\"}}\n{\"protocol_version\":1,\"request\":{\"kind\":\"stop\"}}\n");
+            ("Interrupted", "controller_stop")
+        }
+        "partial-stop" => {
+            fixture.send_bytes(b"{\"protocol_version\":1,\"request\":{\"kind\":\"query\"}}\n{\"protocol_version\":1,\"request\":{\"kind\":\"sto");
+            std::thread::sleep(Duration::from_millis(25));
+            assert!(fixture.keeper.try_wait().unwrap().is_none());
+            cli.signal(0);
+            fixture.send_bytes(b"p\"}}\n");
+            ("Interrupted", "controller_stop")
+        }
+        "eof" => {
+            fixture.controller.kill().unwrap();
+            fixture.controller.wait().unwrap();
+            ("Other", "original_controller_lost")
+        }
+        "expiry" => ("Other", "original_preparation_deadline_expired"),
+        _ => panic!("closed Create cutoff case"),
+    };
+    let failure = failed_original_create(&mut fixture, &cli, &original, kind, reason, 2);
+    assert!(triggered.elapsed() < Duration::from_secs(3));
+    let after = record(&fixture, "c02-responsive-cutoff.json");
+    assert_eq!(after["cutoff"], true);
+    assert_eq!(after["terminal"], true);
+    assert_eq!(after["init_start_intent"], false);
+    assert_eq!(after["facts"]["attach_cli_wait"], "not_started");
+    assert_eq!(after["preparation"], reservation["preparation"]);
+    if short {
+        let preparation = &reservation["preparation"];
+        assert_eq!(
+            preparation["deadline"]["expires_ms"].as_u64().unwrap()
+                - preparation["accepted_ms"].as_u64().unwrap(),
+            1000
+        );
+        assert!(now() >= preparation["deadline"]["expires_ms"].as_u64().unwrap());
+    }
+    relay.release();
+    let relayed = relay.finish();
+    assert_eq!(relayed["client_eof_before_release"], true);
+    assert_eq!(relayed["response_discarded"], true);
+    let wire = completed_wire(&relay, &relayed, &original);
+    let recovered = fixture.recover("responsive-cutoff", false).finish();
+    recovery_facts(&recovered, &original);
+    assert_eq!(recovered["original_full_id"], id);
+    assert_eq!(recovered["exact_removal_acknowledged"], true);
+    assert_eq!(recovered["removal_executed_this_recovery"], true);
+    absent(&fixture, &id, "responsive-final-absence.txt");
+    let observed = events.record(&fixture, "responsive-cutoff-final", 1, 0);
+    event_ids(&observed, &[&id], &[]);
+    retain(
+        &fixture.root,
+        "create-wait-observation.json",
+        &json!({"case":selection,
+        "failure":failure,"wire":wire,"relay":relayed,"recovery":recovered,"events":observed,
+        "original_preparation":reservation["preparation"]}),
+    );
+    fixture.settle_after_crash();
+}
+
 #[test]
 fn c02_lost_and_late_original_create_ack_reconcile_without_replay() {
     if let Some(selection) = std::env::var_os("CUSTODY_COLD_CREATE_CASE") {
@@ -1391,5 +1557,9 @@ fn c02_lost_and_late_original_create_ack_reconcile_without_replay() {
     lost_response(&events, false);
     late_request(&events);
     lost_response(&events, true);
+    delayed_response_keeps_pending_input(&events);
+    for selection in ["stop", "partial-stop", "eof", "expiry"] {
+        responsive_create_cutoff(&events, selection);
+    }
     events.close();
 }

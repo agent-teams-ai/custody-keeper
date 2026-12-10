@@ -119,7 +119,7 @@ A separate real-process timeout case retains the original child's pre-cleanup
 status, both actual EOF flags, bounded stdout/stderr excerpts and original join.
 Docker failures preserve the exact operation and bootstrap stage, so a command
 still running and a completed child with an open writer remain distinguishable.
-The three-second Docker command bound is unchanged. A first `docker info` delay
+That checkpoint retained the three-second Docker command bound. A first `docker info` delay
 is not classified as transient or plugin-related without that observed evidence.
 
 The identity-reader parser unit accepts only complete HTTP 200 Engine.ID JSON.
@@ -252,7 +252,7 @@ additional lifecycle functions implement the ordered TEST contract in
 | Function | Required independent observation |
 | --- | --- |
 | `c01` | Real atomic replacement before/after ACK loss, expired/disconnected authority, no forbidden Create/Start, spent allocation, corrupt input/clock/spec records and missing/replaced lock refusal. The actual init reports zero launch/input after refused workload/input intents. |
-| `c02` | A bounded Unix relay passes actual Docker framing, then loses a real Create response or forwards the one held original request after keeper/CLI death and early absence. Recovery never retries Create; a foreign candidate survives mismatch refusal. |
+| `c02` | A bounded Unix relay passes actual Docker framing, then loses a real Create response or forwards the one held original request after keeper/CLI death and early absence. Recovery never retries Create; a foreign candidate survives mismatch refusal. The Create-wait successor also checks real delayed 201 beyond three seconds, pending Query/Stop, partial Stop, controller EOF and the original short preparation expiry; partial non-Stop frames and exact request counts survive successful preparation. |
 | `c03` | Lost Start/input reply on the original live carrier, unchanged PID/birth/deadline, literal echo and partial pipe bytes. Identical input retains, changed input refuses, ambiguous suffix never replays. |
 | `c04` | Four actual SIGKILL windows, including Create before ID persistence and child birth before receipt persistence. Original CLI pidfds observe exit; two recoverers contend for the same lock; delayed recovery keeps both original deadlines. A diagnostic receipt collision still permits exact cleanup. |
 | `c05` | Actual EACCES on an exact-byte, inode-retained private CLI copy; restore that same copy and remove the positively matched ID while missing original receipts remain debt. |
@@ -284,6 +284,21 @@ source/receipts are owned by
 Local compile/process checks are preparation. Separately logged TEST rescue
 never repairs a failed assertion or qualifies this candidate.
 
+## Responsive Create wait TEST successor
+
+The [explicit successor](../docs/qualification/create-wait-successor.md) selects
+an eight-second normal Create capture window within the original preparation
+expiry. It reuses the original Child/pidfd and capture owner, observes bounded
+Stop/EOF/authority while waiting and checks again before success or init start.
+Partial frames and bounded pending non-Stop requests survive into the existing
+Session. No workload request runs during preparation. The SDK and original
+hello, non-Create command, workload and cleanup limits remain unchanged.
+
+This is a deliberate TEST-contract change; it does not establish why the earlier
+direct Create commands timed out. Delayed real response, Stop, controller loss,
+short authority and full-timeout cases must qualify the changed owner before
+fresh relocation and Runtime join. Earlier failures and debts stay retained.
+
 ## Separate cold Create measurement
 
 The [bounded source plan](../docs/qualification/cold-create-measurement.md) adds
@@ -303,8 +318,10 @@ The image loads once and paired-pass is the first Create on that fresh worker.
 Ordinary INIT start/attach and immediate Stop remain; workload Start/Write and
 launches are zero and accepted deadline is null. The cold path omits the event
 oracle's warming fence, retaining `actual_docker_events:null` and
-`eventHistoryQualified:false`. The default nine functions and four c02 subcases
-retain their original event oracle and all original assertions.
+`eventHistoryQualified:false`. The default nine functions and original four c02
+subcases retain their event oracle and all original assertions. The five added
+Create-wait cases run only in the ordinary c02 branch; the paired-only cold
+selector still executes its original single sample.
 
 Seven nullable CLOCK_MONOTONIC marks in the existing relay report observe actual
 connection acceptance, complete request, forward start/return, complete response
@@ -314,8 +331,10 @@ Existing request/response capture remains, without new critical-path file writes
 This relay topology and its observer effect do not prove the cause of an earlier
 direct failure or pure daemon time. Native's failed result and six retained
 unknown Create debts remain unchanged; this sample cannot qualify production.
-The Create limit stays 3000 ms and the sample's 60-second harness ceiling does
-not extend preparation, hello, command or cleanup authority. Only after a cold
+The original measurement checkpoints used a 3000 ms Create cap; the current
+normal Create cap is selected by the explicit successor above. The sample's
+60-second harness ceiling never extends preparation, hello, command or cleanup
+authority. Only after a cold
 Prepared panic, the test attempts the existing relay finish (up to 8 seconds for
 its child, then 1 second for pidfd exit and 1 second for the report) before
 resuming the original panic. Nested diagnostic failure cannot replace it;
