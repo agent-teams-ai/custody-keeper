@@ -113,12 +113,12 @@ mkdir -m 0700 "$CUSTODY_RELAY_EVIDENCE"
 timeout --signal=KILL 60s "$native_init_root/relay-io-tests" --test-threads=1 --nocapture 2>&1 | tee "$native_init_evidence/relay-controls.log"
 python3 - "$native_init_evidence/relay-controls.log" "$CUSTODY_RELAY_EVIDENCE" <<'PYRELAY'
 import json, pathlib, sys
-expected = 'test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
+expected = 'test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'
 if pathlib.Path(sys.argv[1]).read_text().count(expected) != 1:
-    raise SystemExit('the eight Unix relay controls did not complete without skips')
+    raise SystemExit('the nine Unix relay controls did not complete without skips')
 reports = list(pathlib.Path(sys.argv[2]).glob('*/relay-report.json'))
-if len(reports) != 13 or not all(isinstance(json.loads(path.read_text()), dict) for path in reports):
-    raise SystemExit('expected thirteen original relay case reports')
+if len(reports) != 15 or not all(isinstance(json.loads(path.read_text()), dict) for path in reports):
+    raise SystemExit('expected fifteen original relay case reports')
 PYRELAY
 
 # Resolve the selected development base once, then build by immutable digest.

@@ -113,6 +113,15 @@ impl Drop for OwnedRoot {
 
 impl Fixture {
     fn start(case: &str, mode: &str, preexisting_ready: bool) -> Self {
+        Self::start_with_observer(case, mode, preexisting_ready, false)
+    }
+
+    fn start_with_observer(
+        case: &str,
+        mode: &str,
+        preexisting_ready: bool,
+        cold_observer: bool,
+    ) -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let root = OwnedRoot::new(std::env::temp_dir().join(format!(
             "cr-{}-{}",
@@ -128,15 +137,14 @@ impl Fixture {
         let target = UnixListener::bind(root.join("target.sock")).unwrap();
         target.set_nonblocking(true).unwrap();
         let config = root.join("config.json");
-        fs::write(
-            &config,
-            serde_json::to_vec(&json!({
-                "listen_socket":root.join("relay.sock"),"target_socket":root.join("target.sock"),
-                "evidence":evidence,"mode":mode,"expected_create_path":CREATE_PATH
-            }))
-            .unwrap(),
-        )
-        .unwrap();
+        let mut configured = json!({
+            "listen_socket":root.join("relay.sock"),"target_socket":root.join("target.sock"),
+            "evidence":evidence,"mode":mode,"expected_create_path":CREATE_PATH
+        });
+        if cold_observer {
+            configured["create_response_observation"] = json!("cold_pass_8s");
+        }
+        fs::write(&config, serde_json::to_vec(&configured).unwrap()).unwrap();
         fs::set_permissions(&config, fs::Permissions::from_mode(0o600)).unwrap();
         if preexisting_ready {
             fs::write(evidence.join("ready.json"), b"original-evidence\n").unwrap();
@@ -163,6 +171,19 @@ impl Fixture {
             assert_eq!(ready["limits"]["lifetime_ms"], 30_000);
             assert_eq!(ready["daemon_generation_qualified"], false);
             assert_ne!(ready["listen"]["path"], ready["target"]["path"]);
+            let observation = &ready["create_response_observation"];
+            if cold_observer {
+                assert_eq!(ready["limits"]["io_ms"], 3000);
+                assert_eq!(observation["profile"], "cold_pass_8s");
+                assert_eq!(observation["max_after_forward_ms"], 8000);
+                assert_eq!(
+                    observation["relay_lifetime_deadline_monotonic_ms"],
+                    ready["started_monotonic_ms"].as_u64().unwrap() + 30_000
+                );
+                assert!(observation["deadline_monotonic_ms"].is_null());
+            } else {
+                assert!(observation.is_null());
+            }
         }
         fixture
     }
@@ -272,7 +293,12 @@ fn phase_order(report: &Value, present: usize) {
 
 #[test]
 fn paired_passthrough_keeps_original_messages_and_empty_probes() {
-    let mut fixture = Fixture::start("paired-pass", "pass", false);
+    paired_pass_control("paired-pass", false);
+    paired_pass_control("cold-timely-response", true);
+}
+
+fn paired_pass_control(case: &str, cold_observer: bool) {
+    let mut fixture = Fixture::start_with_observer(case, "pass", false, cold_observer);
     drop(fixture.client());
     let listener = fixture.target.try_clone().unwrap();
     let create = request(BODY);
@@ -297,6 +323,13 @@ fn paired_passthrough_keeps_original_messages_and_empty_probes() {
     server.join().unwrap();
     let report = fixture.finish(true);
     phase_order(&report, 7);
+    if cold_observer {
+        assert_eq!(
+            report["create_response_observation"]["late_read_started"],
+            false
+        );
+        assert!(report["create_response_observation"]["error"].is_null());
+    }
     assert_eq!(report["empty_connections"], 1);
     assert_eq!(report["requests"].as_array().unwrap().len(), 2);
     assert_eq!(report["create_forward_count"], 1);
@@ -312,6 +345,68 @@ fn paired_passthrough_keeps_original_messages_and_empty_probes() {
     );
     assert_eq!(report["socket_removed"], true);
     assert!(!fixture.root.join("relay.sock").exists());
+    no_target_connection(&fixture.target);
+}
+
+#[test]
+fn cold_observer_retains_late_reply_without_delivery_or_replay() {
+    let mut fixture = Fixture::start_with_observer("cold-late-response", "pass", false, true);
+    let create = request(BODY);
+    let expected = create.clone();
+    let listener = fixture.target.try_clone().unwrap();
+    let server = std::thread::spawn(move || {
+        let mut target = accept(&listener);
+        literal_read(&mut target, &expected);
+        // A partial original reply must survive the original 3s read timeout.
+        let split = REPLY.len() - 5;
+        target.write_all(&REPLY[..split]).unwrap();
+        std::thread::sleep(Duration::from_millis(3500));
+        target.write_all(&REPLY[split..]).unwrap();
+        assert_eq!(target.read(&mut [0_u8; 1]).unwrap(), 0);
+    });
+    let mut client = fixture.client();
+    client
+        .set_read_timeout(Some(Duration::from_secs(8)))
+        .unwrap();
+    client.write_all(&create).unwrap();
+    // Keep the client open: EOF with zero bytes proves no late reply delivery.
+    assert_eq!(client.read(&mut [0_u8; 1]).unwrap(), 0);
+    server.join().unwrap();
+    let report = fixture.finish(false);
+    phase_order(&report, 5);
+    let exchange = &report["requests"][0];
+    let observation = &report["create_response_observation"];
+    let forward = exchange["forward_started_monotonic_ms"].as_u64().unwrap();
+    let response = exchange["response_complete_monotonic_ms"].as_u64().unwrap();
+    let lifetime = observation["relay_lifetime_deadline_monotonic_ms"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        observation["deadline_monotonic_ms"],
+        (forward + 8000).min(lifetime)
+    );
+    assert!(response >= forward + 3000);
+    assert!(response <= observation["deadline_monotonic_ms"].as_u64().unwrap());
+    assert_eq!(observation["late_read_started"], true);
+    assert!(observation["error"].is_null());
+    assert_eq!(report["error"], "relay_io_deadline");
+    assert_eq!(report["completed"], false);
+    assert_eq!(report["response_discarded"], true);
+    assert_eq!(report["create_forward_count"], 1);
+    assert_eq!(report["create_forward_bytes"], create.len());
+    assert_eq!(report["create_response_complete"], true);
+    assert_eq!(exchange["response_status"], 201);
+    assert_eq!(exchange["client_delivery_bytes"], 0);
+    assert_eq!(exchange["client_delivery_complete"], false);
+    assert_eq!(
+        fs::read(fixture.evidence.join("original-request.bin")).unwrap(),
+        create
+    );
+    assert_eq!(
+        fs::read(fixture.evidence.join("original-response.bin")).unwrap(),
+        REPLY
+    );
+    assert_eq!(report["socket_removed"], true);
     no_target_connection(&fixture.target);
 }
 

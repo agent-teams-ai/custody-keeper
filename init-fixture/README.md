@@ -276,7 +276,7 @@ declared atomic-file temporary namespace is retired.
 
 Intent/crash cases observe Docker events with a real positive create/start fence,
 exact attempt/full-ID correlation and rejection of truncated history. This does
-not establish daemon quiescence. The relay's eight Unix controls (13 retained case
+not establish daemon quiescence. The relay's nine Unix controls (15 retained case
 reports) are a separate required hosted OS gate; local AF_UNIX policy refusal is
 retained as blocked, never PASS. The nine-function Docker campaign and current
 source/receipts are owned by
@@ -321,6 +321,19 @@ its child, then 1 second for pidfd exit and 1 second for the report) before
 resuming the original panic. Nested diagnostic failure cannot replace it;
 missing reports and unsuccessful settlement remain unknown. The default path
 and Drop/cleanup limits are unchanged.
+
+Cold paired-pass alone selects the private `cold_pass_8s` response observer. After
+one complete forward and the normal three-second response-read timeout, it may
+only read the same socket and partial buffer until the original forward epoch
+plus eight seconds, capped by relay lifetime. Ready declares that formula with
+a null forward-dependent deadline; the final report records the observed bound.
+Timely responses retain ordinary delivery. A late response is retained only as
+evidence: delivery bytes are zero, delivery marks remain null and the original
+timeout/Prepared panic still fail the sample. No reconnect, resend, new Docker
+operation or cleanup authority is added. The original direct failure and all
+historical cleanup debts remain open. The added timely/late Unix controls are
+required by the existing same-source Native chain; old failure artifacts cannot
+qualify a different source revision.
 
 ## Versioned host client TEST
 
@@ -383,7 +396,7 @@ Host cases use that same image/profile with interactive stdin and the explicit
 init entrypoint. Their binaries, original identities, independent observations
 and negative reports are retained under `evidence/init/keeper/` in the existing
 init artifact. The runner requires four client-negotiation functions (19
-original process controls), eight original-child IO controls, eight Unix relay
+original process controls), eight original-child IO controls, nine Unix relay
 controls, six unchanged native init cases and nine host keeper functions,
 each with zero skips, followed by the packed TS consumer on the same actual
 native tuple. The host campaign has an aggregate 600-second harness

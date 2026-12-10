@@ -1,5 +1,5 @@
 //! Closed TEST relay: one original Create, unchanged wire bytes, no retries.
-//! Its separate lifetime permits late delivery after the original CLI dies.
+//! Held-request mode may deliver late; cold Pass may only observe late.
 //! Local Unix controls qualify mechanics only; Docker needs the hosted join.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,6 +19,7 @@ const CONNECTION_LIMIT: usize = 8;
 const REQUEST_LIMIT: usize = 4;
 const LIFETIME: Duration = Duration::from_secs(30);
 const IO_LIMIT: Duration = Duration::from_secs(3);
+const COLD_RESPONSE_OBSERVATION: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -26,6 +27,23 @@ enum Mode {
     Pass,
     HoldCreateRequest,
     HoldCreateResponse,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+enum CreateResponseObservationProfile {
+    #[serde(rename = "cold_pass_8s")]
+    ColdPass8s,
+}
+
+#[derive(Serialize)]
+struct CreateResponseObservation {
+    profile: CreateResponseObservationProfile,
+    deadline_rule: &'static str,
+    max_after_forward_ms: u64,
+    relay_lifetime_deadline_monotonic_ms: u64,
+    deadline_monotonic_ms: Option<u64>,
+    late_read_started: bool,
+    error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -36,6 +54,7 @@ struct Config {
     evidence: PathBuf,
     mode: Mode,
     expected_create_path: String,
+    create_response_observation: Option<CreateResponseObservationProfile>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -94,6 +113,7 @@ struct Report {
     listen: SocketIdentity,
     target: SocketIdentity,
     expected_create_path: String,
+    create_response_observation: Option<CreateResponseObservation>,
     started_monotonic_ms: u64,
     finished_monotonic_ms: Option<u64>,
     connections: usize,
@@ -557,6 +577,52 @@ fn write_message(
     Ok(())
 }
 
+fn retain_response(
+    config: &Config,
+    report: &mut Report,
+    create: bool,
+    response: &[u8],
+    reply: io::Result<Option<Header>>,
+) -> io::Result<()> {
+    let exchange = report.requests.last_mut().expect("recorded request");
+    exchange.response_bytes = response.len();
+    exchange.response_complete_monotonic_ms = (create && matches!(&reply, Ok(Some(_))))
+        .then(|| monotonic_ms().ok())
+        .flatten();
+    let retained = if create {
+        save_once(
+            &config.evidence,
+            if reply.is_ok() {
+                "original-response.bin"
+            } else {
+                "incomplete-response.bin"
+            },
+            response,
+        )
+    } else {
+        Ok(())
+    };
+    let reply = reply?.ok_or_else(|| error("relay_missing_response"))?;
+    let status: Vec<_> = reply.first.splitn(3, ' ').collect();
+    if status.len() != 3 || !["HTTP/1.0", "HTTP/1.1"].contains(&status[0]) || status[1].len() != 3 {
+        return Err(error("relay_response_line_profile"));
+    }
+    let code = status[1]
+        .parse::<u16>()
+        .map_err(|_| error("relay_response_status"))?;
+    if !(200..=599).contains(&code) {
+        return Err(error("relay_interim_or_upgrade_response_refused"));
+    }
+    exchange.response_status = Some(code);
+    exchange.response_sha256 = Some(sha256(response));
+    exchange.response_complete = true;
+    retained?;
+    if create {
+        report.create_response_complete = true;
+    }
+    Ok(())
+}
+
 fn release(
     config: &Config,
     stream: &UnixStream,
@@ -764,7 +830,25 @@ fn relay(
             }
             let exchange = report.requests.last_mut().expect("recorded request");
             exchange.forward_started = true;
+            let observation_deadline = if create {
+                report
+                    .create_response_observation
+                    .as_ref()
+                    .map(|_| deadline.min(Instant::now() + COLD_RESPONSE_OBSERVATION))
+            } else {
+                None
+            };
             exchange.forward_started_monotonic_ms = create.then(|| monotonic_ms().ok()).flatten();
+            if let Some(observation) = report
+                .create_response_observation
+                .as_mut()
+                .filter(|_| create)
+            {
+                observation.deadline_monotonic_ms = exchange
+                    .forward_started_monotonic_ms
+                    .and_then(|epoch| epoch.checked_add(observation.max_after_forward_ms))
+                    .map(|until| until.min(observation.relay_lifetime_deadline_monotonic_ms));
+            }
             let forwarded = write_message(
                 target,
                 &request,
@@ -779,7 +863,7 @@ fn relay(
             forwarded?;
             exchange.forward_complete = true;
             let mut response = Vec::new();
-            let reply = read_message(
+            let mut reply = read_message(
                 target,
                 Framing::Response {
                     head: method == "HEAD",
@@ -787,48 +871,46 @@ fn relay(
                 deadline.min(Instant::now() + IO_LIMIT),
                 &mut response,
             );
-            exchange.response_bytes = response.len();
-            exchange.response_complete_monotonic_ms = (create && matches!(&reply, Ok(Some(_))))
-                .then(|| monotonic_ms().ok())
-                .flatten();
-            let retained_response = if create {
-                save_once(
-                    &config.evidence,
-                    if reply.is_ok() {
-                        "original-response.bin"
-                    } else {
-                        "incomplete-response.bin"
-                    },
-                    &response,
-                )
+            let original_timeout = if let Some(until) = observation_deadline.filter(|_| {
+                reply
+                    .as_ref()
+                    .is_err_and(|value| value.to_string() == "relay_io_deadline")
+            }) {
+                let original = reply.err();
+                report
+                    .create_response_observation
+                    .as_mut()
+                    .expect("selected above")
+                    .late_read_started = true;
+                // Observe only the already-forwarded request on this same socket.
+                // Preserve partial response bytes and never reset the fixed bound.
+                reply = read_message(
+                    target,
+                    Framing::Response { head: false },
+                    until,
+                    &mut response,
+                );
+                original
             } else {
-                Ok(())
+                None
             };
-            let reply = reply?.ok_or_else(|| error("relay_missing_response"))?;
-            let status: Vec<_> = reply.first.splitn(3, ' ').collect();
-            if status.len() != 3
-                || !["HTTP/1.0", "HTTP/1.1"].contains(&status[0])
-                || status[1].len() != 3
-            {
-                return Err(error("relay_response_line_profile"));
+            let retained = retain_response(config, report, create, &response, reply);
+            if let Some(original) = original_timeout {
+                report
+                    .create_response_observation
+                    .as_mut()
+                    .expect("selected above")
+                    .error = retained.as_ref().err().map(ToString::to_string);
+                report.response_discarded = report.create_response_complete;
+                // Neither a late response nor its diagnostic error replaces the
+                // original I/O failure; no client write or delivery mark follows.
+                return Err(original);
             }
-            let code = status[1]
-                .parse::<u16>()
-                .map_err(|_| error("relay_response_status"))?;
-            if !(200..=599).contains(&code) {
-                return Err(error("relay_interim_or_upgrade_response_refused"));
-            }
-            exchange.response_status = Some(code);
-            exchange.response_sha256 = Some(sha256(&response));
-            exchange.response_complete = true;
-            retained_response?;
-            if create {
-                report.create_response_complete = true;
-                if config.mode == Mode::HoldCreateResponse {
-                    hold(config, &client, report, deadline, "after_create_response")?;
-                    report.response_discarded = true;
-                    return Ok(());
-                }
+            retained?;
+            if create && config.mode == Mode::HoldCreateResponse {
+                hold(config, &client, report, deadline, "after_create_response")?;
+                report.response_discarded = true;
+                return Ok(());
             }
             let exchange = report.requests.last_mut().expect("recorded request");
             exchange.delivery_started_monotonic_ms = create.then(|| monotonic_ms().ok()).flatten();
@@ -865,6 +947,9 @@ pub fn run() -> io::Result<()> {
         return Err(error("private_relay_config_required"));
     }
     let config: Config = serde_json::from_slice(&bounded_file(Path::new(&args[1]), 4096)?)?;
+    if config.create_response_observation.is_some() && config.mode != Mode::Pass {
+        return Err(error("cold_response_observation_requires_pass"));
+    }
     private_directory(&config.evidence)?;
     private_directory(
         config
@@ -918,6 +1003,18 @@ pub fn run() -> io::Result<()> {
         listen,
         target,
         expected_create_path: config.expected_create_path.clone(),
+        create_response_observation: config.create_response_observation.map(|profile| {
+            CreateResponseObservation {
+                profile,
+                deadline_rule: "min(original_forward_epoch + 8000ms, relay_lifetime)",
+                max_after_forward_ms: COLD_RESPONSE_OBSERVATION.as_millis() as u64,
+                relay_lifetime_deadline_monotonic_ms: started_monotonic_ms
+                    + LIFETIME.as_millis() as u64,
+                deadline_monotonic_ms: None,
+                late_read_started: false,
+                error: None,
+            }
+        }),
         started_monotonic_ms,
         finished_monotonic_ms: None,
         connections: 0,
@@ -941,6 +1038,7 @@ pub fn run() -> io::Result<()> {
     };
     let ready: Value = json!({"schema":"keeper-test-relay-ready-v1", "actor":report.actor,"boot_id":report.boot_id,
         "listen":report.listen,"target":report.target,"mode":config.mode,"expected_create_path":config.expected_create_path,
+        "create_response_observation":report.create_response_observation,
         "started_monotonic_ms":report.started_monotonic_ms,"limits":{"lifetime_ms":30000,"io_ms":3000,"message_bytes":MESSAGE_LIMIT,
         "header_bytes":HEADER_LIMIT,"connections":CONNECTION_LIMIT,"requests":REQUEST_LIMIT},"daemon_generation_qualified":false});
     let result = save_json(&config.evidence, "ready.json", &ready)

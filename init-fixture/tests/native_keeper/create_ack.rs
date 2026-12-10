@@ -350,7 +350,13 @@ struct RelayActor {
 }
 
 impl RelayActor {
-    fn start(fixture: &Fixture, socket_root: SocketRoot, reservation: &Value, mode: &str) -> Self {
+    fn start(
+        fixture: &Fixture,
+        socket_root: SocketRoot,
+        reservation: &Value,
+        mode: &str,
+        cold_observer: bool,
+    ) -> Self {
         let evidence = fixture.root.join("relay");
         fs::create_dir(&evidence).unwrap();
         fs::set_permissions(&evidence, fs::Permissions::from_mode(0o700)).unwrap();
@@ -362,8 +368,11 @@ impl RelayActor {
             "/v1.48/containers/create?name=custody-test-{}",
             reservation["nonce"].as_str().unwrap()
         );
-        let config = json!({"listen_socket":listen,"target_socket":target,"evidence":evidence,
+        let mut config = json!({"listen_socket":listen,"target_socket":target,"evidence":evidence,
             "mode":mode,"expected_create_path":path});
+        if cold_observer {
+            config["create_response_observation"] = json!("cold_pass_8s");
+        }
         retain(&fixture.root, "relay-config.json", &config);
         let child = Command::new(env!("CARGO_BIN_EXE_custody-daemon-relay-fixture"))
             .arg("--config")
@@ -410,6 +419,19 @@ impl RelayActor {
             "message_bytes":65536,"header_bytes":16384,"connections":8,"requests":4})
         );
         assert_eq!(actor.ready["daemon_generation_qualified"], false);
+        let expected_observer = if cold_observer {
+            json!({"profile":"cold_pass_8s",
+                "deadline_rule":"min(original_forward_epoch + 8000ms, relay_lifetime)",
+                "max_after_forward_ms":8000,
+                "relay_lifetime_deadline_monotonic_ms":actor.ready["started_monotonic_ms"].as_u64().unwrap() + 30000,
+                "deadline_monotonic_ms":null,"late_read_started":false,"error":null})
+        } else {
+            Value::Null
+        };
+        assert_eq!(
+            actor.ready["create_response_observation"],
+            expected_observer
+        );
         actor
     }
     fn held(&self, stage: &str) -> Value {
@@ -518,6 +540,14 @@ impl Drop for RelayActor {
 }
 
 fn start(case: &str, mode: &str) -> (Fixture, RelayActor, Value) {
+    start_with_observer(case, mode, false)
+}
+
+fn start_with_observer(
+    case: &str,
+    mode: &str,
+    cold_observer: bool,
+) -> (Fixture, RelayActor, Value) {
     let socket_root = SocketRoot::new();
     let relay_endpoint = format!("unix://{}", socket_root.path.join("relay.sock").display());
     let fixture = Fixture::start_config(case, "hold", |_, config| {
@@ -549,7 +579,7 @@ fn start(case: &str, mode: &str) -> (Fixture, RelayActor, Value) {
     assert!(reservation["workload"].is_null());
     assert_eq!(reservation["facts"]["create_cli_wait"], "not_started");
     assert_eq!(reservation["config"]["create_relay"], relay_endpoint);
-    let relay = RelayActor::start(&fixture, socket_root, &reservation, mode);
+    let relay = RelayActor::start(&fixture, socket_root, &reservation, mode, cold_observer);
     retain_bytes(&fixture.root, "fault-release", b"release\n");
     (fixture, relay, reservation)
 }
@@ -1024,7 +1054,8 @@ fn timeout_original_create(fixture: &mut Fixture, cli: &Witness, original: &Valu
 }
 
 fn paired_pass(events: Option<&Events>) {
-    let (mut fixture, mut relay, reservation) = start("c02-relay-pass", "pass");
+    let (mut fixture, mut relay, reservation) =
+        start_with_observer("c02-relay-pass", "pass", events.is_none());
     let prepared = if events.is_none() {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fixture.prepared())) {
             Ok(prepared) => prepared,

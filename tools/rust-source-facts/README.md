@@ -150,3 +150,52 @@ The source command exits zero only for complete selected source observations.
 result, and always records `repositoryAdmission: false`. This checkout ships
 no accepted Keeper FMS profile. The public-kernel positive and negative
 fixtures are development controls, not such a profile.
+
+## Proposed finite module candidate
+
+`keeper-module-candidate.ts` is a separate source-only candidate check. It reads
+the original two-root evidence without launching Cargo, the observer, native
+custody or a workload. The implementation plan is
+[finite-rust-module-join-plan.md](../../docs/architecture/finite-rust-module-join-plan.md).
+
+The fixed candidate accounts for all 46 native Rust files: 29 in native custody,
+two additive Guardian files and 15 historical files. Six exact owners are joined
+to the real Cargo target/source contexts before any kernel projection. The two
+additive files remain separate from historical Guardian even though they share
+its Cargo package. Module declarations, inactive observations, external
+references and every original production/test link remain in the result.
+
+The public FMS kernel checks the native custody and additive Guardian mappings
+in both existing production and additional-test views. Before projection,
+literal caller, public reference, mode, owner and surface rules check every
+cross-owner edge. Unknown/private paths and unsupported surface chains refuse.
+The legacy public `MAX_FRAME_BYTES` constant is a finite compatibility boundary;
+it does not classify the whole historical protocol implementation as contracts.
+
+Historical compatibility requires the exact authority digest of
+`provenance/oracle-source.json` and all 33 unchanged entries, including the
+original locks, toolchain, package manifests, license and protocol assets.
+The pure module join reports historical identity as pending. Only the concrete
+entrypoint can attach the verified byte proof, original Cargo/context joins and
+source snapshots. Historical compatibility is not historical FMS conformance,
+and all ordinary native coverage obligations remain.
+
+```sh
+node tools/rust-source-facts/keeper-module-candidate.ts \
+  --root /absolute/checkout --observed /absolute/evidence/observed \
+  --output /absolute/evidence/module-candidate.json
+```
+
+The output is a fresh bounded file outside the checkout; refusal or failed
+candidate checks return nonzero. `candidateOk` covers only the stated finite
+candidate. Every result says `candidate-not-adopted`, `repositoryAdmission: false`
+and `productionAdmission: false`. The original collector's missing-profile
+refusal remains beside it. The implementation plan records the actual combined
+source checkpoint: strict TypeScript, all 18 test groups, fresh 46-file source
+collection and both kernel views for each checked module passed locally with
+the original FMS 0.4.11 pin. Its 1,641 owned edges and 5,440 external references
+come from the new observations, not from relabeled historical evidence.
+The final published source still needs its ordinary hosted qualification; the
+third Rust root, real SDK source, other tooling, Foundation admission, native
+release and product policy remain separate obligations. A local candidate PASS
+does not change either admission field or repair the existing native failures.
