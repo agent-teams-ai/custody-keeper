@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { ProcessRuntimeError, type ProcessExecutor, type ProcessRunResult, type Request } from 'node-or-bun';
-import { observeFailedCreateEvents } from '../tools/failed-create-diagnostics.ts';
+import { coldCreateEligibility, observeFailedCreateEvents } from '../tools/failed-create-diagnostics.ts';
 
 // Literal reports and controlled executor replies test this observation boundary.
 // These tests execute no Docker command and claim no native or daemon progress.
@@ -54,6 +54,21 @@ test('failed-create observation sends one bounded read-only query and keeps gene
   assert.deepEqual(record.matchingObservedEvents, [f.event]); assert.equal(record.rejectedEventCount, 0);
   assert.equal(record.generationQualified, false); assert.equal(record.originalDaemonProgress, 'unknown');
   assert.equal(record.originalRelease, 'unknown'); assert.equal(record.originalCleanupDebt, true); assert.equal(record.rawOutputRetained, false);
+  const source = { repository: 'fixture-only', run: '1', attempt: '1' }, zipSha = 'e'.repeat(64);
+  await writeFile(join(f.input.evidenceRoot, 'failed-create-events.json'), JSON.stringify(record), { mode: 0o600 });
+  await writeFile(join(f.input.evidenceRoot, 'failure.json'), JSON.stringify({ status: 'failed', packageOnly: false,
+    error: 'native-execute: not ok 1 - t08 actual confined Node' }), { mode: 0o600 });
+  await writeFile(join(f.input.evidenceRoot, 'export-input.json'), JSON.stringify({ artifactId: '1', externalZipSha256: zipSha,
+    manifest: { schema: 'closed-native-development-export-v1', productionArtifact: false, source,
+      tuple: { imageId: f.input.imageId } } }), { mode: 0o600 });
+  assert.equal(coldCreateEligibility(f.input.evidenceRoot, '1', zipSha, source).eligible, true);
+  assert.equal(coldCreateEligibility(f.input.evidenceRoot, '2', zipSha, source).status, 'NOT_EXECUTED');
+  assert.equal(coldCreateEligibility(f.input.evidenceRoot, '1', zipSha, { ...source, attempt: '2' }).status, 'NOT_EXECUTED');
+  const originalReport = await readFile(f.path, 'utf8');
+  await writeFile(f.path, originalReport + '\n');
+  assert.equal(coldCreateEligibility(f.input.evidenceRoot, '1', zipSha, source).status, 'NOT_EXECUTED');
+  await rm(f.path);
+  assert.equal(coldCreateEligibility(f.input.evidenceRoot, '1', zipSha, source).status, 'NOT_EXECUTED');
 });
 
 test('retained source caps, symlinks, binding mismatch and missing post-cleanup config refuse before a query', async t => {

@@ -1023,9 +1023,21 @@ fn timeout_original_create(fixture: &mut Fixture, cli: &Witness, original: &Valu
     observation
 }
 
-fn paired_pass(events: &Events) {
+fn paired_pass(events: Option<&Events>) {
     let (mut fixture, mut relay, reservation) = start("c02-relay-pass", "pass");
-    let prepared = fixture.prepared();
+    let prepared = if events.is_none() {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fixture.prepared())) {
+            Ok(prepared) => prepared,
+            Err(original) => {
+                // Only after failed Prepare: retain the original relay if possible.
+                // Its existing finish waits are 8s child + 1s pidfd + 1s report.
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| relay.finish()));
+                std::panic::resume_unwind(original)
+            }
+        }
+    } else {
+        fixture.prepared()
+    };
     let attach = Witness::open(prepared["attach_cli_pid"].as_u64().unwrap() as u32);
     retain(
         &fixture.root,
@@ -1070,12 +1082,15 @@ fn paired_pass(events: &Events) {
     assert_eq!(relayed["release_observed"], false);
     assert_eq!(relayed["response_discarded"], false);
     assert!(candidates(&fixture, &original, "paired-final-candidates.txt").is_empty());
-    let actual_events = events.record(&fixture, "paired-final", 1, 1);
-    let id = wire["original_full_id"].as_str().unwrap();
-    event_ids(&actual_events, &[id], &[id]);
+    let actual_events = events.map(|events| {
+        let observed = events.record(&fixture, "paired-final", 1, 1);
+        let id = wire["original_full_id"].as_str().unwrap();
+        event_ids(&observed, &[id], &[id]);
+        observed
+    });
     let observation = json!({"case":"paired_pass","wire":wire,"relay":relayed,
         "original_preparation":original["preparation"],"original_clean_release":release,
-        "actual_docker_events":actual_events});
+        "actual_docker_events":actual_events,"eventHistoryQualified":events.is_some()});
     retain(&fixture.root, "create-ack-observation.json", &observation);
     println!("host_keeper_create_ack {observation}");
 }
@@ -1335,8 +1350,13 @@ fn late_request(events: &Events) {
 
 #[test]
 fn c02_lost_and_late_original_create_ack_reconcile_without_replay() {
+    if let Some(selection) = std::env::var_os("CUSTODY_COLD_CREATE_CASE") {
+        assert_eq!(selection, "cold-node-pass-v1");
+        paired_pass(None);
+        return;
+    }
     let mut events = Events::open("c02");
-    paired_pass(&events);
+    paired_pass(Some(&events));
     lost_response(&events, false);
     late_request(&events);
     lost_response(&events, true);

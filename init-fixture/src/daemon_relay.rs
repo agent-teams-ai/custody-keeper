@@ -76,6 +76,13 @@ struct Exchange {
     client_delivery_bytes: usize,
     client_delivery_complete: bool,
     client_delivery_error: Option<String>,
+    connection_accepted_monotonic_ms: Option<u64>,
+    request_complete_monotonic_ms: Option<u64>,
+    forward_started_monotonic_ms: Option<u64>,
+    forward_returned_monotonic_ms: Option<u64>,
+    response_complete_monotonic_ms: Option<u64>,
+    delivery_started_monotonic_ms: Option<u64>,
+    delivery_returned_monotonic_ms: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -646,6 +653,7 @@ fn relay(
             Err(value) if value.kind() == io::ErrorKind::Interrupted => continue,
             Err(value) => return Err(value),
         };
+        let connection_accepted_ms = monotonic_ms().ok();
         report.connections += 1;
         if report.connections > CONNECTION_LIMIT {
             return Err(error("relay_connection_limit"));
@@ -671,10 +679,11 @@ fn relay(
                     break;
                 }
                 Err(value) => {
-                    save_once(&config.evidence, "incomplete-request.bin", &request)?;
+                    let _ = save_once(&config.evidence, "incomplete-request.bin", &request);
                     return Err(value);
                 }
             };
+            let request_complete_ms = monotonic_ms().ok();
             if report.requests.len() == REQUEST_LIMIT {
                 return Err(error("relay_request_limit"));
             }
@@ -735,6 +744,15 @@ fn relay(
                 client_delivery_bytes: 0,
                 client_delivery_complete: false,
                 client_delivery_error: None,
+                connection_accepted_monotonic_ms: create
+                    .then_some(connection_accepted_ms)
+                    .flatten(),
+                request_complete_monotonic_ms: create.then_some(request_complete_ms).flatten(),
+                forward_started_monotonic_ms: None,
+                forward_returned_monotonic_ms: None,
+                response_complete_monotonic_ms: None,
+                delivery_started_monotonic_ms: None,
+                delivery_returned_monotonic_ms: None,
             });
             if create {
                 report.create_request_count += 1;
@@ -746,12 +764,14 @@ fn relay(
             }
             let exchange = report.requests.last_mut().expect("recorded request");
             exchange.forward_started = true;
+            exchange.forward_started_monotonic_ms = create.then(|| monotonic_ms().ok()).flatten();
             let forwarded = write_message(
                 target,
                 &request,
                 &mut exchange.forward_bytes,
                 deadline.min(Instant::now() + IO_LIMIT),
             );
+            exchange.forward_returned_monotonic_ms = create.then(|| monotonic_ms().ok()).flatten();
             if create {
                 report.create_forward_bytes = exchange.forward_bytes;
                 report.create_forward_complete = forwarded.is_ok();
@@ -768,7 +788,10 @@ fn relay(
                 &mut response,
             );
             exchange.response_bytes = response.len();
-            if create {
+            exchange.response_complete_monotonic_ms = (create && matches!(&reply, Ok(Some(_))))
+                .then(|| monotonic_ms().ok())
+                .flatten();
+            let retained_response = if create {
                 save_once(
                     &config.evidence,
                     if reply.is_ok() {
@@ -777,8 +800,10 @@ fn relay(
                         "incomplete-response.bin"
                     },
                     &response,
-                )?;
-            }
+                )
+            } else {
+                Ok(())
+            };
             let reply = reply?.ok_or_else(|| error("relay_missing_response"))?;
             let status: Vec<_> = reply.first.splitn(3, ' ').collect();
             if status.len() != 3
@@ -796,6 +821,7 @@ fn relay(
             exchange.response_status = Some(code);
             exchange.response_sha256 = Some(sha256(&response));
             exchange.response_complete = true;
+            retained_response?;
             if create {
                 report.create_response_complete = true;
                 if config.mode == Mode::HoldCreateResponse {
@@ -805,12 +831,14 @@ fn relay(
                 }
             }
             let exchange = report.requests.last_mut().expect("recorded request");
+            exchange.delivery_started_monotonic_ms = create.then(|| monotonic_ms().ok()).flatten();
             let delivery = write_message(
                 &mut client,
                 &response,
                 &mut exchange.client_delivery_bytes,
                 deadline.min(Instant::now() + IO_LIMIT),
             );
+            exchange.delivery_returned_monotonic_ms = create.then(|| monotonic_ms().ok()).flatten();
             exchange.client_delivery_complete = delivery.is_ok();
             if let Err(value) = delivery {
                 exchange.client_delivery_error = Some(value.to_string());
@@ -923,6 +951,6 @@ pub fn run() -> io::Result<()> {
     let cleanup = owned.retire();
     report.socket_removed = cleanup.is_ok();
     report.socket_cleanup_error = cleanup.as_ref().err().map(ToString::to_string);
-    save_json(&config.evidence, "relay-report.json", &report)?;
-    result.and(cleanup)
+    let retained = save_json(&config.evidence, "relay-report.json", &report);
+    result.and(cleanup).and(retained)
 }

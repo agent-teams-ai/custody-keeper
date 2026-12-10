@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -269,6 +269,53 @@ impl Drop for Recovery {
         }
     }
 }
+fn cold_keeper_executable(case: &str) -> PathBuf {
+    let Some(selection) = std::env::var_os("CUSTODY_COLD_CREATE_CASE") else {
+        return PathBuf::from(env!("CARGO_BIN_EXE_custody-keeper-fixture"));
+    };
+    assert_eq!(selection, "cold-node-pass-v1");
+    assert_eq!(case, "c02-relay-pass");
+    let bounded = |path: &Path, limit: u64| {
+        assert_eq!(fs::canonicalize(path).unwrap().as_path(), path);
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .unwrap();
+        assert!(file.metadata().unwrap().is_file());
+        let mut bytes = Vec::new();
+        file.take(limit + 1).read_to_end(&mut bytes).unwrap();
+        assert!(bytes.len() as u64 <= limit);
+        bytes
+    };
+    let manifest_path = PathBuf::from(std::env::var_os("CUSTODY_COLD_EXPORT_MANIFEST").unwrap());
+    let bytes = bounded(&manifest_path, 65536);
+    let digest = |bytes: &[u8]| -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    };
+    assert_eq!(
+        digest(&bytes),
+        std::env::var("CUSTODY_COLD_EXPORT_MANIFEST_SHA256").unwrap()
+    );
+    let manifest: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(manifest["schema"], "closed-native-development-export-v1");
+    assert_eq!(manifest["productionArtifact"], false);
+    let path = PathBuf::from(std::env::var_os("NATIVE_KEEPER_EXECUTABLE").unwrap());
+    assert_eq!(path, manifest_path.parent().unwrap().join("keeper"));
+    let keeper = bounded(&path, 64 * 1024 * 1024);
+    assert_eq!(manifest["files"]["keeper"]["bytes"], keeper.len());
+    assert_eq!(manifest["files"]["keeper"]["sha256"], digest(&keeper));
+    assert_eq!(manifest["keeperSha256"], manifest["files"]["keeper"]["sha256"]);
+    assert_eq!(
+        manifest["tuple"]["imageId"],
+        std::env::var("NATIVE_KEEPER_IMAGE").unwrap()
+    );
+    path
+}
+
 impl Fixture {
     fn crash_keeper(&mut self) {
         let witness = Witness::open(self.keeper.id());
@@ -358,6 +405,7 @@ impl Fixture {
         controller_pause: Duration,
         configure: impl FnOnce(&Path, &mut Value),
     ) -> Self {
+        let keeper_executable = cold_keeper_executable(case);
         let root = PathBuf::from(
             std::env::var_os("NATIVE_KEEPER_EVIDENCE")
                 .expect("actual host fixture evidence path required"),
@@ -376,7 +424,7 @@ impl Fixture {
         fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
         let hello = client_hello(case, false, &path);
         let (owner, client) = UnixStream::pair().unwrap();
-        let mut keeper = Command::new(env!("CARGO_BIN_EXE_custody-keeper-fixture"));
+        let mut keeper = Command::new(&keeper_executable);
         keeper
             .args(["--config"])
             .arg(&path)
@@ -488,6 +536,9 @@ impl Fixture {
             host_namespace
         );
         let keeper_record = k.record();
+        if std::env::var_os("CUSTODY_COLD_CREATE_CASE").is_some() {
+            assert_eq!(keeper_record["exe"], json!(keeper_executable));
+        }
         let keeper_captured_ms = now();
         writeln!(
             bootstrap_log,

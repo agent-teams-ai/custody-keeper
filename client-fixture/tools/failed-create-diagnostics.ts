@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isProcessRuntimeError, type ProcessExecutor } from 'node-or-bun';
 
 const LIMIT = 65536;
@@ -146,4 +147,56 @@ export async function observeFailedCreateEvents(input: Input, executor: ProcessE
     if (runtime) Object.assign(record, { commandErrorCode: runtime.code, commandFacts: runtime.facts });
   }
   try { save(record); } catch { /* Evidence failure never replaces the original qualification failure. */ }
+}
+
+/** Verify a current retained direct t08 failure; this reader performs no native action. */
+export function coldCreateEligibility(evidenceRoot: string, artifactId: string,
+  zipSha256: string, source: unknown): Readonly<Record<string, unknown>> {
+  const result: Record<string, unknown> = { schema: 'keeper-cold-create-eligibility-v1',
+    eligible: false, status: 'NOT_EXECUTED', diagnosticOnly: true };
+  try {
+    privateDirectory(evidenceRoot); const root = join(evidenceRoot, ATTEMPT); privateDirectory(root);
+    const diagnostic = document(join(evidenceRoot, 'failed-create-events.json')).value;
+    const report = document(join(root, 'report.json')), config = document(join(root, 'config.json'));
+    const failed = document(join(evidenceRoot, 'failure.json')).value;
+    const input = document(join(evidenceRoot, 'export-input.json')).value;
+    assert.equal(input.artifactId, artifactId); assert.equal(input.externalZipSha256, zipSha256);
+    const manifest = object(input.manifest); assert.deepEqual(manifest.source, object(source));
+    assert.equal(manifest.schema, 'closed-native-development-export-v1'); assert.equal(manifest.productionArtifact, false);
+    assert.equal(failed.status, 'failed'); assert.equal(failed.packageOnly, false);
+    assert.ok(typeof failed.error === 'string' && /native-execute:[\s\S]*not ok 1 - t08 actual confined Node/u.test(failed.error));
+    assert.equal(diagnostic.schema, 'keeper-failed-create-diagnostic-v1'); assert.equal(diagnostic.diagnosticOnly, true);
+    assert.equal(diagnostic.generationQualified, false); assert.equal(diagnostic.originalDaemonProgress, 'unknown');
+    assert.equal(diagnostic.originalReportSha256, report.sha256);
+    assert.equal(diagnostic.originalConfigurationSha256, config.sha256);
+    const value = report.value;
+    assert.equal(value.kind, 'host_keeper_test_observation'); assert.equal(value.scope, 'journal-test');
+    assert.equal(value.attempt, ATTEMPT); assert.equal(value.create_outcome, 'unknown');
+    assert.equal(value.cleanup_debt, true); assert.equal(value.error_kind, 'TimedOut');
+    assert.ok(typeof value.error === 'string' && value.error.startsWith('docker_command ["create", '));
+    const separator = value.error.indexOf(']: '); assert.ok(separator > 0);
+    const failure = object(JSON.parse(value.error.slice(separator + 3)));
+    assert.equal(failure.reason, 'original_cli_deadline'); assert.equal(failure.original_child_joined, true);
+    assert.equal(failure.original_handle, 'child_self_pidfd_before_exec');
+    const elapsed = failure.elapsed_ms;
+    assert.ok(typeof elapsed === 'number' && Number.isSafeInteger(elapsed) && elapsed >= 3000);
+    assert.equal(diagnostic.originalObservedCliElapsedMs, elapsed);
+    const intent = object(value.create_intent), spec = object(intent.spec), observed = object(diagnostic.originalIntent);
+    assert.equal(intent.relay, null); assert.deepEqual(intent.target, value.daemon);
+    assert.equal(spec.attempt, ATTEMPT); assert.equal(spec.name, observed.name); assert.equal(spec.nonce, observed.nonce);
+    assert.equal(intent.fingerprint, observed.fingerprint); assert.equal(spec.image_id, observed.imageId);
+    assert.equal(spec.image_id, object(manifest.tuple).imageId); assert.equal(config.value.image, spec.image_id);
+    assert.equal(config.value.mode, 'node_document'); assert.equal(config.value.attempt, ATTEMPT);
+    Object.assign(result, { eligible: true, status: 'ELIGIBLE_NOT_EXECUTED',
+      originalReportSha256: report.sha256, originalConfigurationSha256: config.sha256,
+      originalObservedCliElapsedMs: elapsed, imageId: spec.image_id });
+  } catch { /* Missing or mismatched evidence remains NOT EXECUTED, never a cold PASS. */ }
+  return result;
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  assert.equal(process.argv[2], '--cold-create-eligibility'); assert.equal(process.argv.length, 7);
+  const root = process.argv[3], id = process.argv[4], sha = process.argv[5], source = process.argv[6];
+  assert.ok(root && id && sha && source);
+  console.log(JSON.stringify(coldCreateEligibility(root, id, sha, JSON.parse(source))));
 }

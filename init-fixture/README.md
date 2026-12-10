@@ -284,6 +284,44 @@ source/receipts are owned by
 Local compile/process checks are preparation. Separately logged TEST rescue
 never repairs a failed assertion or qualifies this candidate.
 
+## Separate cold Create measurement
+
+The [bounded source plan](../docs/qualification/cold-create-measurement.md) adds
+a failure-only fresh job after the original direct relocated t08 records
+`original_cli_deadline`. Current run/attempt/source and both artifact digests,
+the recomputed original report digest, unchanged nine-member export and fixed
+host ABI are checked before image load or native acquisition. Missing or
+mismatched failure evidence means `NOT_EXECUTED`, with no native sample.
+
+The private `CUSTODY_COLD_CREATE_CASE=cold-node-pass-v1` selector runs only
+`create_ack::c02_lost_and_late_original_create_ack_reconcile_without_replay`
+with `--exact --test-threads=1 --nocapture`. The job requires one actual passed
+test and eight filtered tests. It hashes the exported keeper against the
+verified manifest; compiling the relay/controller/harness cannot replace it.
+The image loads once and paired-pass is the first Create on that fresh worker.
+
+Ordinary INIT start/attach and immediate Stop remain; workload Start/Write and
+launches are zero and accepted deadline is null. The cold path omits the event
+oracle's warming fence, retaining `actual_docker_events:null` and
+`eventHistoryQualified:false`. The default nine functions and four c02 subcases
+retain their original event oracle and all original assertions.
+
+Seven nullable CLOCK_MONOTONIC marks in the existing relay report observe actual
+connection acceptance, complete request, forward start/return, complete response
+and delivery start/return. Empty preconnects and pings do not acquire Create
+marks. Clock/record loss is unknown; operation and cleanup errors retain priority.
+Existing request/response capture remains, without new critical-path file writes.
+This relay topology and its observer effect do not prove the cause of an earlier
+direct failure or pure daemon time. Native's failed result and six retained
+unknown Create debts remain unchanged; this sample cannot qualify production.
+The Create limit stays 3000 ms and the sample's 60-second harness ceiling does
+not extend preparation, hello, command or cleanup authority. Only after a cold
+Prepared panic, the test attempts the existing relay finish (up to 8 seconds for
+its child, then 1 second for pidfd exit and 1 second for the report) before
+resuming the original panic. Nested diagnostic failure cannot replace it;
+missing reports and unsuccessful settlement remain unknown. The default path
+and Drop/cleanup limits are unchanged.
+
 ## Versioned host client TEST
 
 The native-owned [TypeScript development consumer](../client-fixture/) uses the
@@ -353,7 +391,8 @@ ceiling, including a deliberate 30-second expired-preparation window; relay
 controls have 60 seconds and original-child controls 20 seconds. These suite
 ceilings do not extend command, hello, workload or cleanup authority. Client
 negotiation controls have a separate 30-second suite ceiling. The
-existing 15-minute init job remains the outer gate. No extra unfiltered job or selector is introduced. The existing
+existing 15-minute init job remains the outer gate. The separate failure-only cold
+measurement does not change that gate or its default campaign. The existing
 selector's input map covers `init-fixture/**` and this runner; the current
 bootstrap PR conservatively runs FULL because its actual base has no selector.
 Workflow execution and remotely required enforcement remain separate.

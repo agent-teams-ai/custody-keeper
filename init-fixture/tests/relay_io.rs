@@ -232,6 +232,35 @@ impl Drop for Fixture {
     }
 }
 
+const PHASES: [&str; 7] = [
+    "connection_accepted_monotonic_ms",
+    "request_complete_monotonic_ms",
+    "forward_started_monotonic_ms",
+    "forward_returned_monotonic_ms",
+    "response_complete_monotonic_ms",
+    "delivery_started_monotonic_ms",
+    "delivery_returned_monotonic_ms",
+];
+
+fn phase_order(report: &Value, present: usize) {
+    let requests = report["requests"].as_array().unwrap();
+    let create = requests.iter().find(|request| request["method"] == "POST").unwrap();
+    let mut previous = report["started_monotonic_ms"].as_u64().unwrap();
+    let finished = report["finished_monotonic_ms"].as_u64().unwrap();
+    for (index, name) in PHASES.iter().enumerate() {
+        if index < present {
+            let observed = create[*name].as_u64().unwrap();
+            assert!(previous <= observed && observed <= finished, "{name}: {report}");
+            previous = observed;
+        } else {
+            assert!(create[*name].is_null(), "{name}: {report}");
+        }
+    }
+    for ping in requests.iter().filter(|request| request["method"] != "POST") {
+        assert!(PHASES.iter().all(|name| ping[*name].is_null()));
+    }
+}
+
 #[test]
 fn paired_passthrough_keeps_original_messages_and_empty_probes() {
     let mut fixture = Fixture::start("paired-pass", "pass", false);
@@ -258,6 +287,7 @@ fn paired_passthrough_keeps_original_messages_and_empty_probes() {
     assert_eq!(client.read(&mut [0_u8; 1]).unwrap(), 0);
     server.join().unwrap();
     let report = fixture.finish(true);
+    phase_order(&report, 7);
     assert_eq!(report["empty_connections"], 1);
     assert_eq!(report["requests"].as_array().unwrap().len(), 2);
     assert_eq!(report["create_forward_count"], 1);
@@ -411,6 +441,7 @@ fn held_original_request_forwards_once_after_original_client_is_dead() {
     fixture.release();
     server.join().unwrap();
     let report = fixture.finish(true);
+    phase_order(&report, 7);
     assert_eq!(report["client_eof_before_release"], true);
     assert_eq!(report["create_forward_count"], 1);
     assert_eq!(report["create_forward_complete"], true);
@@ -459,6 +490,7 @@ fn actual_response_is_held_and_discarded_without_synthetic_reply() {
     assert_eq!(client.read(&mut [0_u8; 1]).unwrap(), 0);
     server.join().unwrap();
     let report = fixture.finish(true);
+    phase_order(&report, 5);
     assert_eq!(report["response_discarded"], true);
     assert_eq!(report["requests"][0]["client_delivery_bytes"], 0);
     no_target_connection(&fixture.target);
@@ -479,6 +511,13 @@ fn unsupported_and_partial_requests_never_reach_the_target() {
     ];
     for (index, request) in requests.iter().enumerate() {
         let mut fixture = Fixture::start(&format!("refused-framing-{index}"), "pass", false);
+        if index == 3 {
+            fs::write(
+                fixture.evidence.join("incomplete-request.bin"),
+                b"prior-diagnostic\n",
+            )
+            .unwrap();
+        }
         let mut client = fixture.client();
         client.write_all(request.as_bytes()).unwrap();
         client.shutdown(std::net::Shutdown::Write).unwrap();
@@ -491,6 +530,10 @@ fn unsupported_and_partial_requests_never_reach_the_target() {
         assert!(received.is_empty(), "no fabricated HTTP refusal");
         let report = fixture.finish(false);
         assert_eq!(report["create_forward_count"], 0);
+        assert!(report["requests"].as_array().unwrap().is_empty());
+        if index == 3 {
+            assert_eq!(report["error"], "relay_incomplete_message_eof");
+        }
         assert_eq!(report["socket_removed"], true);
         no_target_connection(&fixture.target);
     }
@@ -513,6 +556,7 @@ fn partial_target_write_is_retained_and_never_reconnected_or_replayed() {
     client.write_all(&create).unwrap();
     let prefix = server.join().unwrap();
     let report = fixture.finish(false);
+    phase_order(&report, 4);
     assert_eq!(prefix, create[..prefix.len()]);
     let sent = report["create_forward_bytes"].as_u64().unwrap() as usize;
     assert!(
@@ -532,6 +576,7 @@ fn partial_target_write_is_retained_and_never_reconnected_or_replayed() {
 #[test]
 fn incomplete_target_reply_retains_unknown_after_one_original_forward() {
     let mut fixture = Fixture::start("partial-target-reply", "pass", false);
+    fs::write(fixture.evidence.join("incomplete-response.bin"), b"prior-diagnostic\n").unwrap();
     let create = request(BODY);
     let listener = fixture.target.try_clone().unwrap();
     let server = std::thread::spawn(move || {
@@ -550,6 +595,11 @@ fn incomplete_target_reply_retains_unknown_after_one_original_forward() {
     assert_eq!(report["create_forward_complete"], true);
     assert_eq!(report["create_response_complete"], false);
     assert_eq!(report["error"], "relay_incomplete_message_eof");
+    phase_order(&report, 4);
+    assert_eq!(
+        fs::read(fixture.evidence.join("incomplete-response.bin")).unwrap(),
+        b"prior-diagnostic\n"
+    );
     assert!(!fixture.evidence.join("original-response.bin").exists());
     assert!(fixture.evidence.join("incomplete-response.bin").exists());
     no_target_connection(&fixture.target);
@@ -590,6 +640,7 @@ fn foreign_socket_replacement_survives_exact_original_cleanup_refusal() {
     fixture.release();
     let report = fixture.finish(false);
     server.join().unwrap();
+    phase_order(&report, 5);
     assert_eq!(report["completed"], true);
     assert_eq!(report["socket_removed"], false);
     assert_eq!(
