@@ -257,19 +257,32 @@ jobs:
         if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
         run: |
           set -euo pipefail
-          cargo clippy --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --all-targets -- -D warnings 2>&1 | tee ../evidence/clippy.log
+          cargo clippy --locked -p atomic-state-file -p boundary-protocol -p execution-guardian -p boundary-supervisor --all-targets -- -D warnings 2>&1 | tee ../evidence/clippy.log
 
       - name: Run original library and binary tests
         if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
         run: |
           set -euo pipefail
-          cargo test --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --lib --bins 2>&1 | tee ../evidence/library-tests.log
+          cargo test --locked -p atomic-state-file -p boundary-protocol -p execution-guardian -p boundary-supervisor --lib --bins 2>&1 | tee ../evidence/library-tests.log
 
       - name: Run original Guardian process regression cases
         if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
         run: |
           set -euo pipefail
           cargo test --locked -p execution-guardian --test guardian_evidence -- --test-threads=1 2>&1 | tee ../evidence/guardian-tests.log
+
+      - name: Run original Supervisor ordinary regression cases
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p boundary-supervisor --test supervisor_evidence -- --test-threads=1 2>&1 | tee ../evidence/supervisor-tests.log
+          cargo test --locked -p boundary-supervisor --test supervisor_host_evidence -- --test-threads=1 2>&1 | tee ../evidence/supervisor-host-tests.log
+
+      - name: Run original ordinary Linux containment cases
+        if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p execution-guardian --test unix_containment_evidence -- --test-threads=1 2>&1 | tee ../evidence/unix-containment-tests.log
 
       - name: Run the negotiated real-process acceptance
         if: ${{ !cancelled() && steps.rust_tools.outcome == 'success' }}

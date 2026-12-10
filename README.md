@@ -90,11 +90,22 @@ x86-64 runner:
 ```sh
 rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
 cargo fmt --all -- --check
-cargo clippy --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --all-targets -- -D warnings
-cargo test --locked -p atomic-state-file -p boundary-protocol -p execution-guardian --lib --bins
+cargo clippy --locked -p atomic-state-file -p boundary-protocol -p execution-guardian -p boundary-supervisor --all-targets -- -D warnings
+cargo test --locked -p atomic-state-file -p boundary-protocol -p execution-guardian -p boundary-supervisor --lib --bins
 cargo test --locked -p execution-guardian --test guardian_evidence -- --test-threads=1
+cargo test --locked -p boundary-supervisor --test supervisor_evidence -- --test-threads=1
+cargo test --locked -p boundary-supervisor --test supervisor_host_evidence -- --test-threads=1
+cargo test --locked -p execution-guardian --test unix_containment_evidence -- --test-threads=1
 cargo test --locked -p execution-guardian --test negotiated_fixture -- --test-threads=1 --nocapture
 ```
+
+The ordinary hosted route includes the nine existing Supervisor integration
+tests and four ordinary Linux containment cases. The existing delegated-cgroup
+case remains visibly ignored; its separate profile is not qualified by this
+selection. Adding these 13 tests supplies missing CI coverage, not evidence that
+the previously observed three-second Docker Create failure is repaired.
+The [retained native TEST history](docs/qualification/native-test-history.md)
+preserves original source/run identities, failed attempts and unresolved debt.
 
 The [hosted workflow](.github/workflows/native-fixture.yml) records its
 actual checkout, toolchain, lock digest, runner identity, logs and built binary
