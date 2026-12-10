@@ -308,7 +308,10 @@ fn cold_keeper_executable(case: &str) -> PathBuf {
     let keeper = bounded(&path, 64 * 1024 * 1024);
     assert_eq!(manifest["files"]["keeper"]["bytes"], keeper.len());
     assert_eq!(manifest["files"]["keeper"]["sha256"], digest(&keeper));
-    assert_eq!(manifest["keeperSha256"], manifest["files"]["keeper"]["sha256"]);
+    assert_eq!(
+        manifest["keeperSha256"],
+        manifest["files"]["keeper"]["sha256"]
+    );
     assert_eq!(
         manifest["tuple"]["imageId"],
         std::env::var("NATIVE_KEEPER_IMAGE").unwrap()

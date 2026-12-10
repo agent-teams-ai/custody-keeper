@@ -244,19 +244,28 @@ const PHASES: [&str; 7] = [
 
 fn phase_order(report: &Value, present: usize) {
     let requests = report["requests"].as_array().unwrap();
-    let create = requests.iter().find(|request| request["method"] == "POST").unwrap();
+    let create = requests
+        .iter()
+        .find(|request| request["method"] == "POST")
+        .unwrap();
     let mut previous = report["started_monotonic_ms"].as_u64().unwrap();
     let finished = report["finished_monotonic_ms"].as_u64().unwrap();
     for (index, name) in PHASES.iter().enumerate() {
         if index < present {
             let observed = create[*name].as_u64().unwrap();
-            assert!(previous <= observed && observed <= finished, "{name}: {report}");
+            assert!(
+                previous <= observed && observed <= finished,
+                "{name}: {report}"
+            );
             previous = observed;
         } else {
             assert!(create[*name].is_null(), "{name}: {report}");
         }
     }
-    for ping in requests.iter().filter(|request| request["method"] != "POST") {
+    for ping in requests
+        .iter()
+        .filter(|request| request["method"] != "POST")
+    {
         assert!(PHASES.iter().all(|name| ping[*name].is_null()));
     }
 }
@@ -576,7 +585,11 @@ fn partial_target_write_is_retained_and_never_reconnected_or_replayed() {
 #[test]
 fn incomplete_target_reply_retains_unknown_after_one_original_forward() {
     let mut fixture = Fixture::start("partial-target-reply", "pass", false);
-    fs::write(fixture.evidence.join("incomplete-response.bin"), b"prior-diagnostic\n").unwrap();
+    fs::write(
+        fixture.evidence.join("incomplete-response.bin"),
+        b"prior-diagnostic\n",
+    )
+    .unwrap();
     let create = request(BODY);
     let listener = fixture.target.try_clone().unwrap();
     let server = std::thread::spawn(move || {

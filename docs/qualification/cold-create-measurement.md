@@ -1,6 +1,7 @@
 # Cold Create phase measurement — native TEST candidate
 
-Status: source candidate; no local execution or native qualification is claimed.
+Status at source preparation: candidate; no native qualification is claimed.
+Executed checks are retained separately on the owning pull request.
 This is a new increment from published `b201bdb5d493ed25263f7fbc899be276810bdc96`
 (tree `af54ab36f9e53746e5b0c3b5fa948da9875607d3`). It does not reconstruct or
 inherit approval from an unavailable local candidate.
@@ -13,7 +14,7 @@ debts remain open. A separate fresh worker may measure one existing paired-pass
 through the private relay after a current original direct `t08`
 `original_cli_deadline` failure is authenticated and its report digest recomputed.
 This changes TEST/harness code only: P=0. The frozen T/CI delta is
-+496/−17 across eight source/workflow paths, with Markdown counted separately.
++512/−17 across eight source/workflow paths, with Markdown counted separately.
 The initial 230–380-line estimate was exceeded mainly by the private 182-line
 artifact/source/ZIP and census orchestration, which reuses the unchanged bundle
 reader and bounded command owner rather than introducing another runner.
@@ -73,6 +74,6 @@ only. Ineligible evidence records NOT EXECUTED and issues no native effect.
 No Create/hello/cleanup deadline, SDK option, protocol, fixed export member,
 Runtime port, production authority, bootstrap profile or required gate changes.
 The original direct t08 remains first and its result is retained independently.
-No local qualification commands have run for this new candidate. Preparation
-used the published source while the previous executor was unavailable; this is
-source-only evidence, not a passing check.
+Preparation used the published source while the previous executor was unavailable.
+The initial source check found formatting changes, applied with the exact retained
+Rust formatter. This plan records source scope, not an executed qualification.
