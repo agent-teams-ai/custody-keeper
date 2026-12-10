@@ -1,0 +1,154 @@
+{
+  "schema": "native-custody-preparation/v1",
+  "status": "PREPARED_NOT_QUALIFIED",
+  "date": "2026-11-29",
+  "repositoryId": 1477001557,
+  "publishedSourceCommit": null,
+  "workflowRunId": null,
+  "workflowRunAttempt": null,
+  "actualNativeArtifacts": null,
+  "productionQualification": false,
+  "consumerAdoption": false,
+  "scope": "Native-owned development fixture for negotiation before the existing historical Guardian opens; not a production keeper/init implementation.",
+  "sourceOwnerContract": {
+    "repository": "agent-teams-ai/agent-runtime",
+    "commit": "1490d08913e9be09e9fd161e033d705c8fd0652c",
+    "path": "docs/architecture/agent-runtime-architecture-program-plan.md",
+    "gitBlob": "c5f98d7bb9998d1a9a535bc2d83395a382d9afcd",
+    "section": "NATIVE-INTEGRATION"
+  },
+  "retainedQualityPolicy": {
+    "path": "docs/engineering-quality-standard.md",
+    "sha256": "d71e8c68a155727aa6a317d63be7c8cec837744bd0a6bd59a53711dec2d52214",
+    "gitBlob": "229b08efdd0ea9eead66883f20dc56f047954e7a",
+    "provenance": "Exact retained policy Git blob unchanged from reviewed Central331 through current Central b83; parent verified current Central change scope and onboarding authority sources. This identifies policy bytes, not native conformance or an adopted Runtime-pin change.",
+    "repository": "agent-teams-ai/.github",
+    "commit": "b83d72c9bf53226700e40af6a167672602390c7c",
+    "url": "https://github.com/agent-teams-ai/.github/blob/b83d72c9bf53226700e40af6a167672602390c7c/docs/engineering-quality-standard.md"
+  },
+  "oracle": {
+    "manifest": "provenance/oracle-source.json",
+    "sourceCommit": "1490d08913e9be09e9fd161e033d705c8fd0652c",
+    "unchangedFileCount": 33,
+    "cargoLockSha256": "4454d8a95dc70aa37b8d9567b58aa2ab388e47efeea9397aeed734022fee9af7",
+    "toolchain": "1.97.1",
+    "minimumRustVersion": "1.97",
+    "edition": "2024",
+    "license": "Apache-2.0"
+  },
+  "localExecution": {
+    "cargo": null,
+    "rustc": null,
+    "rustup": null,
+    "docker": null,
+    "podman": null,
+    "tini": null,
+    "nativeTestsRun": false,
+    "compilerRun": false,
+    "formatterRun": false,
+    "dependenciesInstalled": false,
+    "dockerSocketPresent": false,
+    "note": "Pinned Rust1.97.1 release existence verified separately by parent against official rust-lang/rust GitHub release355073850; no local Rust toolchain found."
+  },
+  "newSources": [
+    "fixture-oracle/crates/guardian/src/bin/negotiated-guardian-fixture.rs",
+    "fixture-oracle/crates/guardian/tests/negotiated_fixture.rs"
+  ],
+  "workflow": {
+    "path": ".github/workflows/native-fixture.yml",
+    "runnerLabel": "ubuntu-24.04",
+    "runnerImageVersion": null,
+    "purpose": "Original hosted formatting/clippy/used-crate regressions/negotiated real-process acceptance and evidence retention. No production or hostile-containment qualification."
+  },
+  "remaining": [
+    "Actual source publication and publication-v4 metadata-delta readback against this preparation snapshot",
+    "Original hosted qualification on the exact published candidate",
+    "Native owner reviewed production protocol and attempt/purpose mapping",
+    "Init Rust process/stream slice under Tini",
+    "Keeper Docker journal/deadline/recovery slice",
+    "Generic native client and artifact tuple",
+    "Separate Linux Runtime profile/credentials/receipts",
+    "Runtime/LMU product integration and accepted target-specific E2E",
+    "Owned reviewed Rust/native repository bootstrap adapter and full FMS1.1/Foundation coverage adoption"
+  ],
+  "localRevision": "publication-v4",
+  "inheritsFrozenV1ManifestSha256": "63ee23d85d5d3d8b2ec50526973cb5fb7e527a537b0a9b9018929e775f405e14",
+  "offlineDevelopmentTooling": {
+    "status": "PREPARED_NOT_EXECUTED",
+    "script": "scripts/export-offline-tooling.py",
+    "toolchain": "1.97.1",
+    "lockedRegistryCrates": 44,
+    "capsBytes": {
+      "toolchainExpanded": 1610612736,
+      "vendorExpanded": 268435456,
+      "archiveCompressed": 536870912
+    },
+    "actualArchiveSha256": null,
+    "actualArtifactId": null,
+    "actualArtifactDigest": null,
+    "exported": false,
+    "sourceNativeQualification": false,
+    "localHelperChecks": "Python syntax, four bounded synthetic inventory/confinement/size checks and workflow shell syntax only; no full export or native test run."
+  },
+  "repositoryBootstrap": {
+    "status": "unsupported_stack_pending",
+    "canonicalRoute": "https://github.com/agent-teams-ai/.github/blob/main/docs/repository-admission.md#new-repository-bootstrap",
+    "fullFmsVersionRequired": "1.1",
+    "foundationCoverageAdopted": false,
+    "repositoryQualified": false,
+    "remaining": "Owned reviewed Rust/native admission and Foundation coverage adapter; exact local FMS adoption, registration/identity and required-check enforcement. No JavaScript placeholder or automatic non-production classification."
+  },
+  "failedTestDiagnostics": {
+    "root": "Unique job-owned RUNNER_TEMP/custody-fixture-debt-${runId}-${attempt}",
+    "captureLimitBytes": 16777216,
+    "specialFilesAndSymlinksRefused": true,
+    "meaning": "Failure diagnostic snapshot only; no proof of cleanup or native qualification."
+  },
+  "repository": "agent-teams-ai/custody-keeper",
+  "repositoryCreatedAt": "2026-11-29T19:48:50Z",
+  "repositoryPrivate": true,
+  "defaultBranch": "main",
+  "repositoryUrl": "https://github.com/agent-teams-ai/custody-keeper",
+  "repositoryIdentityObservation": {
+    "providerUrl": "https://api.github.com/repos/agent-teams-ai/custody-keeper",
+    "responseSha256": "75cdb25fed2103d7a35b3b8fde9167967e9b91f7769d328506f47fb181002f17",
+    "meaning": "Actual repository identity observed after ordinary private repository creation; not source publication, bootstrap or native qualification."
+  },
+  "inheritsFrozenV3ManifestSha256": "b3c4b52c6ee33cb18c2c156e6a05e58fa907651aca3cae3881f65c48b12a5528",
+  "checkpointMeaning": "Immutable prepublication snapshot. Published source/run/artifact fields remain null until subsequent separately retained actual publication and execution evidence exists; no future value or PASS is filled into this checkpoint.",
+  "sourcePublicationStatus": "pending",
+  "independentSourceReviews": [
+    {
+      "record": "central-current-v1-review.json",
+      "sha256": "53e9a020fdece3c9143e0c6108bc3890370ec80e79541112f9315e141d52605d",
+      "reviewer": "/root/central_current",
+      "disposition": "SEMANTIC_SOURCE_REVIEW_COMPLETE_PREPARATION_ONLY",
+      "inputManifestSha256": "63ee23d85d5d3d8b2ec50526973cb5fb7e527a537b0a9b9018929e775f405e14",
+      "nativeExecutionClaim": false
+    },
+    {
+      "record": "central-current-v2-review.json",
+      "sha256": "16f0dcae694b69d51ac65837d3bf9d93b47a988f12969e9ea99619a9f6645df1",
+      "reviewer": "/root/central_current",
+      "disposition": "SOURCE_DELTA_REVIEW_COMPLETE_PREPARATION_ONLY",
+      "inputManifestSha256": "f475234a95e3dc8fdfc0d53eacf69ebde1dca0b77617050cc1abea15509e19e9",
+      "nativeExecutionClaim": false
+    },
+    {
+      "record": "central-current-v3-order-addendum.json",
+      "sha256": "491544ee6f9f348ead377733ff89211b98e8f4b378ed64c0822cfa5b60968171",
+      "reviewer": "/root/central_current",
+      "disposition": "ORDER_ONLY_DELTA_ACCEPTED_SOURCE_REVIEW",
+      "inputManifestSha256": "b3c4b52c6ee33cb18c2c156e6a05e58fa907651aca3cae3881f65c48b12a5528",
+      "nativeExecutionClaim": false
+    }
+  ],
+  "rootSourceReview": {
+    "record": "root-native-v3-publication-readiness.json",
+    "sha256": "cf3db892bde38a38d1a1549b1ed79a3fe007154fdd81db55eae2b2f6ceb19a93",
+    "disposition": "ROOT_REVIEWED_NATIVE_FIXTURE_V3_READY_FOR_ORIGINAL_HOSTED_QUALIFICATION",
+    "inputManifestSha256": "b3c4b52c6ee33cb18c2c156e6a05e58fa907651aca3cae3881f65c48b12a5528",
+    "nativeExecutionClaim": false
+  },
+  "reviewEvidenceMeaning": "Review records are retained by exact SHA-256 in the preparation evidence. They review the stated prior candidate bytes and do not claim Rust compilation, native execution, production admission or qualified release. Subsequent publication evidence must bind its own actual source revision and execution."
+}

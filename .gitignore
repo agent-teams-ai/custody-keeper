@@ -1,0 +1,8 @@
+/fixture-oracle/target/
+/init-fixture/target/
+/evidence/
+/node_modules/
+/client-fixture/node_modules/
+/client-fixture/packages/*/node_modules/
+/tools/rust-source-facts/node_modules/
+/tools/rust-source-facts/target/

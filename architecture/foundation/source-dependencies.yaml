@@ -1,0 +1,322 @@
+{
+  "schemaVersion": 3,
+  "workspace": {
+    "kind": "pnpm",
+    "manifest": "pnpm-workspace.yaml"
+  },
+  "rootPackage": true,
+  "packageRoots": [
+    "client-fixture",
+    "client-fixture/packages/client",
+    "client-fixture/packages/contract",
+    "tools/rust-source-facts"
+  ],
+  "governedRoots": [
+    "client-fixture/consumer",
+    "client-fixture/fixtures",
+    "client-fixture/node-payload",
+    "client-fixture/packages/client/src",
+    "client-fixture/packages/client/tests",
+    "client-fixture/packages/contract/src",
+    "client-fixture/tests",
+    "client-fixture/tools",
+    "fixture-oracle/crates/atomic-state-file/src",
+    "fixture-oracle/crates/boundary-protocol/src",
+    "fixture-oracle/crates/boundary-protocol/tests",
+    "fixture-oracle/crates/guardian/src",
+    "fixture-oracle/crates/guardian/tests",
+    "fixture-oracle/crates/supervisor/src",
+    "fixture-oracle/crates/supervisor/tests",
+    "init-fixture/src",
+    "init-fixture/tests",
+    "scripts",
+    "tools/rust-source-facts"
+  ],
+  "boundaries": [
+    {
+      "id": "native-contract-sdk",
+      "dependencyMode": "runtime",
+      "roots": [
+        "client-fixture/packages/contract/src"
+      ],
+      "entrypoints": [
+        "client-fixture/packages/contract/src/index.ts"
+      ],
+      "packageExports": [
+        "."
+      ],
+      "allow": {
+        "boundaries": [],
+        "packages": [],
+        "builtins": [],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "native-client-sdk",
+      "dependencyMode": "runtime",
+      "roots": [
+        "client-fixture/packages/client/src"
+      ],
+      "entrypoints": [
+        "client-fixture/packages/client/src/index.ts",
+        "client-fixture/packages/client/src/development-support.ts"
+      ],
+      "packageExports": [
+        ".",
+        "./development-support"
+      ],
+      "allow": {
+        "boundaries": [],
+        "packages": [
+          "@custody-fixture/contract",
+          "node-or-bun"
+        ],
+        "builtins": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:process",
+          "node:stream",
+          "node:test",
+          "node:timers/promises",
+          "node:url",
+          "node:util",
+          "node:child_process"
+        ],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "client-qualification",
+      "dependencyMode": "development",
+      "roots": [
+        "client-fixture/tools",
+        "client-fixture/tests",
+        "client-fixture/fixtures",
+        "client-fixture/consumer/native.test.ts",
+        "client-fixture/consumer/node-document.test.ts",
+        "client-fixture/consumer/relocation-refusal.ts",
+        "client-fixture/consumer/signed-node.ts",
+        "client-fixture/consumer/support.ts",
+        "client-fixture/node-payload/payload.ts",
+        "client-fixture/node-payload/dist/payload.js"
+      ],
+      "entrypoints": [
+        "client-fixture/tools/failed-create-diagnostics.ts"
+      ],
+      "packageExports": [],
+      "allow": {
+        "boundaries": [
+          "native-client-sdk",
+          "native-contract-sdk"
+        ],
+        "packages": [
+          "@custody-fixture/client",
+          "@custody-fixture/contract",
+          "@extension-foundation/node-artifact",
+          "node-or-bun"
+        ],
+        "builtins": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:process",
+          "node:stream",
+          "node:test",
+          "node:timers/promises",
+          "node:url",
+          "node:util",
+          "node:child_process",
+          "node:net"
+        ],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "native-oracle",
+      "dependencyMode": "development",
+      "roots": [
+        "fixture-oracle/crates/atomic-state-file/src",
+        "fixture-oracle/crates/boundary-protocol/src",
+        "fixture-oracle/crates/boundary-protocol/tests",
+        "fixture-oracle/crates/guardian/src",
+        "fixture-oracle/crates/guardian/tests",
+        "fixture-oracle/crates/supervisor/src",
+        "fixture-oracle/crates/supervisor/tests"
+      ],
+      "entrypoints": [],
+      "packageExports": [],
+      "allow": {
+        "boundaries": [],
+        "packages": [],
+        "builtins": [],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "native-custody",
+      "dependencyMode": "development",
+      "roots": [
+        "init-fixture/src",
+        "init-fixture/tests"
+      ],
+      "entrypoints": [],
+      "packageExports": [],
+      "allow": {
+        "boundaries": [],
+        "packages": [],
+        "builtins": [],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "rust-facts-tooling",
+      "dependencyMode": "development",
+      "roots": [
+        "tools/rust-source-facts"
+      ],
+      "entrypoints": [
+        "tools/rust-source-facts/collect.ts",
+        "tools/rust-source-facts/keeper-module-candidate.ts",
+        "tools/rust-source-facts/keeper-module-profile.ts",
+        "tools/rust-source-facts/fms.ts"
+      ],
+      "packageExports": [
+        "./collect",
+        "./keeper-module-candidate",
+        "./keeper-module-profile"
+      ],
+      "allow": {
+        "boundaries": [],
+        "packages": [
+          "@agent-teams/feature-module-standard",
+          "node-or-bun"
+        ],
+        "builtins": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:process",
+          "node:stream",
+          "node:test",
+          "node:timers/promises",
+          "node:url",
+          "node:util"
+        ],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "repository-quality",
+      "dependencyMode": "development",
+      "roots": [
+        "scripts"
+      ],
+      "entrypoints": [],
+      "packageExports": [],
+      "allow": {
+        "boundaries": [
+          "rust-facts-tooling"
+        ],
+        "packages": [
+          "@agent-teams/engineering-foundation",
+          "@agent-teams/feature-module-standard",
+          "node-or-bun",
+          "yaml",
+          "keeper-rust-source-facts-development"
+        ],
+        "builtins": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:process",
+          "node:stream",
+          "node:test",
+          "node:timers/promises",
+          "node:url",
+          "node:util"
+        ],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "native-client-tests",
+      "dependencyMode": "development",
+      "roots": [
+        "client-fixture/packages/client/tests"
+      ],
+      "entrypoints": [],
+      "packageExports": [],
+      "allow": {
+        "boundaries": [],
+        "packages": [],
+        "builtins": [
+          "node:assert/strict",
+          "node:stream",
+          "node:test"
+        ],
+        "runtimeReferences": []
+      }
+    },
+    {
+      "id": "contract-negative-probes",
+      "dependencyMode": "development",
+      "roots": [
+        "client-fixture/consumer/contract-only.test.ts"
+      ],
+      "entrypoints": [],
+      "packageExports": [],
+      "allow": {
+        "boundaries": [],
+        "packages": [
+          "@custody-fixture/contract"
+        ],
+        "builtins": [
+          "node:assert/strict",
+          "node:test"
+        ],
+        "runtimeReferences": [
+          "dynamic"
+        ]
+      }
+    },
+    {
+      "id": "node-payload-loader",
+      "dependencyMode": "development",
+      "roots": [
+        "client-fixture/node-payload/bootstrap.ts",
+        "client-fixture/node-payload/dist/bootstrap.js"
+      ],
+      "entrypoints": [],
+      "packageExports": [],
+      "allow": {
+        "boundaries": [],
+        "packages": [],
+        "builtins": [
+          "node:crypto",
+          "node:fs/promises"
+        ],
+        "runtimeReferences": [
+          "dynamic"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "custody-native-client-qualification",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": { "node": "24.22.3", "pnpm": "11.25.0" },
+  "scripts": {
+    "check": "tsc --project packages/contract/tsconfig.json && tsc --project packages/client/tsconfig.json && tsc --project tsconfig.json --noEmit && tsc --project tsconfig.node-payload.json && node --test tests/*.test.ts packages/client/tests/*.test.ts",
+    "qualify": "node tools/qualify.ts"
+  },
+  "devDependencies": {
+    "@extension-foundation/node-artifact": "file:fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/extension-foundation-node-artifact-0.0.0.tgz",
+    "@custody-fixture/contract": "workspace:*",
+    "@custody-fixture/client": "workspace:*",
+    "@types/node": "24.19.1",
+    "node-or-bun": "0.3.0",
+    "typescript": "7.0.2"
+  }
+}

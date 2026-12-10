@@ -1,0 +1,124 @@
+name: Rust Source Facts
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-source-facts-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rust-source-facts:
+    name: Rust source facts and public FMS adapter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Checkout the actual source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Select job-owned temporary paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            printf 'CARGO_HOME=%s/keeper-rust-facts-cargo\n' "$RUNNER_TEMP"
+            printf 'CARGO_TARGET_DIR=%s/keeper-rust-facts-target\n' "$RUNNER_TEMP"
+            printf 'KEEPER_RUST_FACTS_EVIDENCE=%s/keeper-rust-facts-evidence\n' "$RUNNER_TEMP"
+            printf 'KEEPER_RUST_FACTS_TEST_EXPORT_DIR=%s/keeper-rust-facts-evidence/parsed-fixtures\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+      - name: Select exact Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: '26.12.1'
+      - name: Select exact pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v4
+        with:
+          version: '11.28.10'
+          run_install: false
+      - name: Select exact Rust and retain original source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$KEEPER_RUST_FACTS_TEST_EXPORT_DIR" "$CARGO_HOME"
+          test "$(node --version)" = 'v26.12.1'
+          test "$(pnpm --version)" = '11.28.10'
+          test "$(sed -nE 's/^channel = "([^"]+)"$/\1/p' fixture-oracle/rust-toolchain.toml)" = '1.97.1'
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+          {
+            git rev-parse HEAD
+            git rev-parse HEAD^{tree}
+            git rev-list --parents -n 1 HEAD
+            printf 'run_id=%s\nrun_attempt=%s\njob=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB"
+            printf 'event=%s\nref=%s\ngithub_sha=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_SHA"
+            rustc +1.97.1 --version --verbose
+            cargo +1.97.1 --version
+            node --version
+            pnpm --version
+            printf 'typescript_install_owner=root-workspace\nretained_standalone_lock=tools/rust-source-facts/pnpm-lock.yaml\n'
+            sha256sum fixture-oracle/Cargo.lock init-fixture/Cargo.lock tools/rust-source-facts/Cargo.lock pnpm-lock.yaml tools/rust-source-facts/pnpm-lock.yaml
+          } | tee "$KEEPER_RUST_FACTS_EVIDENCE/identity.txt"
+      - name: Fetch the exact three Cargo dependency closures
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            cargo +1.97.1 fetch --locked --manifest-path fixture-oracle/Cargo.toml
+            cargo +1.97.1 fetch --locked --manifest-path init-fixture/Cargo.toml
+            cargo +1.97.1 fetch --locked --manifest-path tools/rust-source-facts/Cargo.toml
+          } 2>&1 | tee "$KEEPER_RUST_FACTS_EVIDENCE/cargo-fetch.log"
+      - name: Check Rust formatting, lint and parsed-source controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            cargo +1.97.1 fmt --manifest-path tools/rust-source-facts/Cargo.toml --all -- --check
+            cargo +1.97.1 clippy --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml --all-targets -- -D warnings
+            cargo +1.97.1 test --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml -- --test-threads=1
+            cargo +1.97.1 build --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml
+          } 2>&1 | tee "$KEEPER_RUST_FACTS_EVIDENCE/rust-checks.log"
+      - name: Check strict TypeScript and the public FMS kernel projection
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            pnpm install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+            pnpm --filter keeper-rust-source-facts-development --fail-if-no-match run check
+          } 2>&1 | tee "$KEEPER_RUST_FACTS_EVIDENCE/typescript-checks.log"
+      - name: Observe the actual two native source roots
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/rust-source-facts/collect.ts \
+            "$GITHUB_WORKSPACE" "$KEEPER_RUST_FACTS_EVIDENCE/observed" \
+            "$(rustup which --toolchain 1.97.1 rustc)" \
+            "$(rustup which --toolchain 1.97.1 cargo)" \
+            "$CARGO_TARGET_DIR/debug/keeper-rust-source-facts" "$CARGO_HOME" \
+            2>&1 | tee "$KEEPER_RUST_FACTS_EVIDENCE/source-observation.log"
+          git diff --exit-code
+      - name: Check the proposed finite native module candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/rust-source-facts/keeper-module-candidate.ts \
+            --root "$GITHUB_WORKSPACE" --observed "$KEEPER_RUST_FACTS_EVIDENCE/observed" \
+            --output "$KEEPER_RUST_FACTS_EVIDENCE/module-candidate.json" \
+            2>&1 | tee "$KEEPER_RUST_FACTS_EVIDENCE/module-candidate.log"
+          git diff --exit-code
+      - name: Retain original tool, source and refusal evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rust-source-facts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/keeper-rust-facts-evidence
+          if-no-files-found: error
+          retention-days: 30
