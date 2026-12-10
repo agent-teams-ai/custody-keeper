@@ -176,6 +176,14 @@ production admission. An empty JavaScript package or placeholder gate would not
 resolve this requirement. This pending adapter does not prevent the authorized
 native implementation and exact fixture qualification from proceeding.
 
+The bounded [Rust source-facts development tool](tools/rust-source-facts/README.md)
+now provides a concrete step toward that adapter: original Cargo/source
+observations, explicit refusals, and a public FMS kernel projection. Its separate
+`Rust Source Facts` workflow qualifies this tooling and retains original reports.
+The current repository still has no accepted Rust feature/role/surface profile;
+complete selected source observations do not close the bootstrap requirements
+above or change the native SDK's private TEST selection.
+
 ## Limits and continuation
 
 The retained Guardian fixture uses the inherited trusted synthetic process-group profile. It does

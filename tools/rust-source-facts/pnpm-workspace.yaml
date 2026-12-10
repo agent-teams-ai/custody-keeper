@@ -1,0 +1,8 @@
+packages: []
+autoInstallPeers: false
+strictPeerDependencies: true
+engineStrict: true
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - '@agent-teams/feature-module-standard@0.4.11'
+  - node-or-bun@0.3.0
