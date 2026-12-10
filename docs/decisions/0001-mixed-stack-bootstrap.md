@@ -111,6 +111,17 @@ boundaries. Development/test/tooling source retains strict compiler, census and
 its actual execution gates; it is not claimed as typed-lint-qualified. No source
 root is excluded, and no aliases or synthetic SDK types are introduced.
 
+The root full check places original init evidence under its fresh external
+evidence directory through the shell's explicit `KEEPER_INIT_EVIDENCE` input.
+The shell validates and creates this canonical destination outside the checkout
+before allocating native resources. The original Native workflow keeps its
+default `evidence/init` location and existing export bindings. Retained native
+evidence includes an original 43 MB Docker executable, which exceeds the
+Foundation quality witness's 16 MiB per-input bound. Keeping these outputs in
+the owning external evidence directory preserves both that bound and the full
+source census. Original streams, source/configuration hashes, cleanup facts and
+all native cases remain required and retained.
+
 The original private Channel white-box test now lives in the actual client SDK
 package under `packages/client/tests`. Its unchanged stream, timeout and cleanup
 assertions still execute against that package's emitted private `dist/channel.js`.

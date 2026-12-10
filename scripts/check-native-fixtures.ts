@@ -98,6 +98,7 @@ async function helpersAndClient(tools: Awaited<ReturnType<typeof toolEnvironment
   await run("borrowed-ef-tools", tools.clientNode, ["client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/install-native-tools.ts", artifactTools], tools.client);
   await run("native-container", "bash", ["scripts/run-init-container.sh"], {
     ...tools.client, EF_ARTIFACT_TOOLS_DIR: artifactTools, NATIVE_FIXTURE_DEBT_ROOT: environment["NATIVE_FIXTURE_DEBT_ROOT"] ?? "",
+    KEEPER_INIT_EVIDENCE: join(evidence, "original-init"),
   }, 900_000);
 }
 export async function checkNativeFixtures(): Promise<void> {

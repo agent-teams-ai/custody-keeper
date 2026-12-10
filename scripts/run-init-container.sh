@@ -2,8 +2,28 @@
 # Owned disposable init container and the host keeper TEST carrier profile.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-native_init_root="$(mktemp -d "${RUNNER_TEMP:-/tmp}/custody-init-test.XXXXXXXX")"
 native_init_evidence="$PWD/evidence/init"
+if test -n "${KEEPER_INIT_EVIDENCE+x}"; then
+  native_init_evidence="$(python3 - "$KEEPER_INIT_EVIDENCE" "$PWD" <<'PYEVIDENCE'
+import pathlib, sys
+raw, source = sys.argv[1:]
+destination = pathlib.Path(raw)
+consumer = pathlib.Path(source).resolve(strict=True)
+if not destination.is_absolute() or str(destination) != raw or not raw.isprintable():
+    raise SystemExit('external init evidence must be an absolute canonical path')
+if destination == consumer or consumer in destination.parents:
+    raise SystemExit('external init evidence must stay outside the source checkout')
+parent = destination.parent
+if not parent.is_dir() or parent.resolve(strict=True) != parent:
+    raise SystemExit('external init evidence requires an existing canonical parent')
+if destination.exists() or destination.is_symlink():
+    raise SystemExit('external init evidence must be fresh')
+destination.mkdir(mode=0o700)
+print(destination)
+PYEVIDENCE
+)"
+fi
+native_init_root="$(mktemp -d "${RUNNER_TEMP:-/tmp}/custody-init-test.XXXXXXXX")"
 native_init_container=''
 mkdir -p "$native_init_evidence" "$native_init_root/context" "$native_init_root/tini-config"
 mkdir -p "$native_init_evidence/keeper"
