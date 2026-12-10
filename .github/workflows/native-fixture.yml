@@ -468,7 +468,7 @@ jobs:
   native-fixture-gate:
     name: Native development fixture gate
     if: always()
-    needs: [init-selection, init-fixture, linux-fixture, relocated-node-fixture]
+    needs: [init-selection, init-fixture, linux-fixture, relocated-node-fixture, runtime-postgres-native-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
@@ -486,19 +486,19 @@ jobs:
           if selected not in ('true', 'false'):
               raise SystemExit('missing init selection')
           expected = 'success' if selected == 'true' else 'skipped'
-          if any(needs[job]['result'] != expected for job in ('init-fixture', 'relocated-node-fixture')):
-              raise SystemExit('selected native work did not pass, or an unselected lane ran unexpectedly')
-          print('Original Guardian and selected native/relocation TEST gates passed')
+          if any(needs[job]['result'] != expected for job in ('init-fixture', 'relocated-node-fixture', 'runtime-postgres-native-test')):
+              raise SystemExit('selected native or Runtime PostgreSQL work did not pass, or an unselected lane ran unexpectedly')
+          print('Original Guardian and selected native/relocation/Runtime PostgreSQL TEST gates passed')
           PY
 
   runtime-postgres-native-test:
     name: Runtime PostgreSQL/native TEST join
-    needs: [init-selection, init-fixture, native-fixture-gate]
-    if: ${{ needs.init-selection.outputs.run == 'true' && needs.native-fixture-gate.result == 'success' }}
+    needs: [init-selection, init-fixture, linux-fixture, relocated-node-fixture]
+    if: ${{ needs.init-selection.outputs.run == 'true' && needs.init-fixture.result == 'success' && needs.linux-fixture.result == 'success' && needs.relocated-node-fixture.result == 'success' }}
     permissions:
       contents: read
       actions: read
-    uses: agent-teams-ai/agent-runtime/.github/workflows/ordinary-keeper-development.yml@ad1e12530f1985b9b0be51bb0b3c063ba16b955b
+    uses: agent-teams-ai/agent-runtime/.github/workflows/ordinary-keeper-development.yml@c24734b91e5ffafc7130e999180bfda631addf7b
     with:
       export_artifact_id: ${{ needs.init-fixture.outputs.export_id }}
       export_artifact_digest: ${{ needs.init-fixture.outputs.export_digest }}
