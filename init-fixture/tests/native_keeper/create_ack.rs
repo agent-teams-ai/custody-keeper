@@ -1033,7 +1033,7 @@ fn timeout_original_create(fixture: &mut Fixture, cli: &Witness, original: &Valu
         cli,
         original,
         "TimedOut",
-        "original_cli_deadline",
+        &["original_cli_deadline"],
         10,
     );
     assert!(observed["capture"]["elapsed_ms"].as_u64().unwrap() >= 8000);
@@ -1045,7 +1045,7 @@ fn failed_original_create(
     cli: &Witness,
     original: &Value,
     kind: &str,
-    reason: &str,
+    reasons: &[&str],
     wait_seconds: u64,
 ) -> Value {
     let status = wait_child(&mut fixture.keeper, Duration::from_secs(wait_seconds));
@@ -1059,7 +1059,11 @@ fn failed_original_create(
     let error = report["error"].as_str().unwrap();
     assert!(error.starts_with("docker_command [\"create\","));
     let capture: Value = serde_json::from_str(&error[error.find('{').unwrap()..]).unwrap();
-    assert_eq!(capture["reason"], reason);
+    let reason = capture["reason"].as_str().unwrap();
+    assert!(
+        reasons.contains(&reason),
+        "original Create reason {reason:?}, expected one of {reasons:?}"
+    );
     assert_eq!(capture["original_child_pid"], cli.pid);
     assert_eq!(capture["original_handle"], "child_self_pidfd_before_exec");
     assert!(capture["status_before_cleanup"].is_null());
@@ -1494,10 +1498,10 @@ fn responsive_create_cutoff(events: &Events, selection: &str) {
     route(&original, &reservation, &relay, &held["request"]);
     assert_eq!(held["request"]["client_delivery_bytes"], 0);
     let triggered = Instant::now();
-    let (kind, reason) = match selection {
+    let (kind, reasons): (&str, &[&str]) = match selection {
         "stop" => {
             fixture.send_bytes(b"{\"protocol_version\":1,\"request\":{\"kind\":\"query\"}}\n{\"protocol_version\":1,\"request\":{\"kind\":\"stop\"}}\n");
-            ("Interrupted", "controller_stop")
+            ("Interrupted", &["controller_stop"])
         }
         "partial-stop" => {
             fixture.send_bytes(b"{\"protocol_version\":1,\"request\":{\"kind\":\"query\"}}\n{\"protocol_version\":1,\"request\":{\"kind\":\"sto");
@@ -1505,17 +1509,25 @@ fn responsive_create_cutoff(events: &Events, selection: &str) {
             assert!(fixture.keeper.try_wait().unwrap().is_none());
             cli.signal(0);
             fixture.send_bytes(b"p\"}}\n");
-            ("Interrupted", "controller_stop")
+            ("Interrupted", &["controller_stop"])
         }
         "eof" => {
             fixture.controller.kill().unwrap();
             fixture.controller.wait().unwrap();
-            ("Other", "original_controller_lost")
+            ("Other", &["original_controller_lost"])
         }
-        "expiry" => ("Other", "original_preparation_deadline_expired"),
+        // The same original expiry has two source paths: the journal handles an
+        // exact zero, while clock::remaining rejects a time past that expiry.
+        "expiry" => (
+            "Other",
+            &[
+                "original_preparation_deadline_expired",
+                "original_deadline_expired",
+            ],
+        ),
         _ => panic!("closed Create cutoff case"),
     };
-    let failure = failed_original_create(&mut fixture, &cli, &original, kind, reason, 2);
+    let failure = failed_original_create(&mut fixture, &cli, &original, kind, reasons, 2);
     assert!(triggered.elapsed() < Duration::from_secs(3));
     let after = record(&fixture, "c02-responsive-cutoff.json");
     assert_eq!(after["cutoff"], true);

@@ -182,3 +182,32 @@ pin across an independently verified identical-tree merge, as its existing
 delivery contract permits; the resulting-main checks remain separate evidence.
 No previous run qualifies the new caller. Earlier unknown outcomes and cleanup
 debts, Draft/no-merge, bootstrap and production boundaries remain unchanged.
+
+## Original expiry reason observation
+
+Caller `d66f459745e0777c054550beac4fc849c0a1f971` kept the reviewed native
+implementation and pinned Runtime `a79fd2ad7a700f8dec3fcc91ed09aef779e69189`.
+Its [original Native run 48548933291/1](https://github.com/agent-teams-ai/custody-keeper/actions/runs/48548933291/attempts/1)
+failed the short-preparation-expiry case's reason equality: eight Keeper test
+functions passed and c02 failed. Source Facts and Guardian passed separately.
+Export, fresh relocation and Runtime PostgreSQL cases did not execute.
+
+The retained report and original journal record `Other` / `original_deadline_expired`, the original
+one-second preparation deadline, joined original CLI, cutoff and terminal state,
+and no init-start intent. Create outcome remains unknown and cleanup debt true.
+The later relay-release, recovery and event assertions in this failed expiry case
+did not execute; harness rescue is not a Keeper release receipt.
+
+The unchanged clock returns `original_deadline_expired` when its checked
+subtraction observes time past the original expiry. At the exact expiry
+millisecond it returns zero, and the journal returns
+`original_preparation_deadline_expired`. Both paths retain that original error
+before cleanup. The TEST expectation now admits exactly these two literals only
+for preparation expiry. Stop, partial Stop, controller loss and full Create
+timeout retain their single expected reasons. Error kind, original deadline and
+identity, cutoff, no-init-start, unknown/debt, cleanup, recovery and event
+assertions remain mandatory. No native owner, SDK, payload or limit changes.
+
+This assertion correction requires a fresh original native campaign and the
+complete current relocation/Runtime chain. It does not repair the failed run or
+qualify the caller in advance; ordinary Runtime gates remain separate.
