@@ -10,6 +10,23 @@ pub struct Diagnostic {
     pub detail: String,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContextKind {
+    Production,
+    Test,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextFact {
+    pub package: String,
+    pub target: String,
+    pub target_kind: String,
+    pub source: String,
+    pub kind: ContextKind,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Edge {
@@ -19,6 +36,8 @@ pub struct Edge {
     pub kind: String,
     pub mode: String,
     pub context: String,
+    pub context_kind: ContextKind,
+    pub logical_path: String,
     pub reexport: bool,
     pub reference: String,
     pub definition: Option<String>,
@@ -42,12 +61,15 @@ pub struct External {
     pub package: String,
     pub reference: String,
     pub context: String,
+    pub context_kind: ContextKind,
+    pub logical_path: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModuleFact {
     pub context: String,
+    pub context_kind: ContextKind,
     pub logical_path: String,
     pub path: String,
     pub active: bool,
@@ -66,6 +88,7 @@ pub struct Report {
     pub repository_admission: bool,
     pub snapshots: BTreeMap<String, String>,
     pub source_files: BTreeSet<String>,
+    pub contexts: BTreeMap<String, ContextFact>,
     pub modules: Vec<ModuleFact>,
     pub edges: BTreeSet<Edge>,
     pub external_references: BTreeSet<External>,
@@ -87,6 +110,8 @@ pub struct Import {
 pub struct Module {
     pub package: usize,
     pub context: String,
+    pub context_kind: ContextKind,
+    pub logical_path: String,
     pub path: String,
     pub parent: Option<usize>,
     pub children: BTreeMap<String, usize>,

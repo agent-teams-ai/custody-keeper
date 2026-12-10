@@ -106,7 +106,7 @@ child under its own deadline, combined output bound and original close facts.
 It passes original bounded Cargo stdout and manifest/lock hashes to the Rust
 producer. This avoids a Cargo grandchild surviving a producer deadline.
 
-The final source/test census is 3,510 formatted lines, including
+The first increment's final source/test census is 3,510 formatted lines, including
 664 lines of independent regression controls and 94 lines of TypeScript tests.
 The small increase over the revised range records public-surface provenance,
 explicit cfg selection for associated items and bounded file-read controls.
@@ -114,3 +114,50 @@ The same closed two-root scope remains; no general type checker or product
 profile was added. A separate ordinary hosted tooling workflow retains the
 actual source observations and runs the new tool's own gates. Its scope does
 not claim central repository admission or repeat native lifecycle execution.
+
+### Context-preserving follow-up
+
+Base: published Draft source `93c57ec5048100cc8ccf24214f71771d14e214db`.
+Its original v1 source reports and qualification remain immutable history.
+The new v2 report adds typed Cargo context identity and logical module origin;
+the selected Linux/debug/test scope and the two observed roots remain unchanged.
+This is a bounded 220–360 source-line and 100–180 test/documentation-line
+increment, subject to an actual final census. Complexity: 4/10; reliability
+target: 8/10; confidence: 8/10. These remain engineering estimates.
+
+The production kernel pass checks every production-context import with the
+complete supplied profile. Test-context facts retain exact coverage links to
+identical imports of the same manifest/target/source/kind production peer;
+only additional or changed test facts enter the test pass. Every raw active
+edge must be accounted for, and every inactive file remains in the hashed
+ownership census. The secondary test view removes only the composition-surface
+marker, which its test-edge rules do not use. The full raw profile, all other
+surfaces/declarations and every production wiring obligation are retained.
+Architecture success requires both kernel reports to pass; no diagnostic is
+filtered. Real parsed controls cover inline private tests, changed aliases,
+ordinary production violations and required production composition wiring.
+No oracle, native lifecycle, Deadline policy or repository admission change is
+part of this follow-up.
+
+The follow-up's measured source/test census is 3,994 lines, a net increase of
+484: 165 implementation lines and 319 Rust/TypeScript control lines. The 899-line
+regression file contains 14 cases; all Rust tests total 17, and the strict
+TypeScript suite has 8 cases. The larger test share covers the exact peer join,
+private inline access, changed aliases and mandatory production wiring without
+expanding the supported syntax. One local combined execution passed formatting,
+Clippy, all 17 Rust tests, the build, strict TypeScript and all 8 kernel/input
+controls. The actual two-root collection remained complete with 45 files,
+63 source snapshots, 42 typed target contexts, 95 module observations and
+1,626 owned edges; its missing-profile architecture refusal remained explicit.
+These local tooling results do not replace the new source's hosted gates.
+
+The [remaining mixed-stack bootstrap plan](mixed-stack-bootstrap-plan.md)
+preserves the independently reviewed staged proposal and its current local
+Supervisor baseline. It is explicitly not an adopted profile or authorization
+for all later increments. The native TEST caller separately adopts Runtime's
+qualified resulting-main `f231c4df4950e46bcd716cc65f9e8bf8b65a9fe3`, whose complete
+tree equals its former PR source `a2a4fbeee7c8f995a9cf0469308402738df76537`.
+Only that immutable reusable-workflow reference changes; current-run native
+export inputs, prerequisites, permissions and selection remain unchanged.
+The earlier source93 native run's zero-job failure has no proven cause; this
+ordinary resulting-main adoption is not a claim to have diagnosed it.

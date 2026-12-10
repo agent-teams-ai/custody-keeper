@@ -11,10 +11,25 @@ export type RustFmsProfile = Readonly<Omit<FeatureModuleInput, 'imports' | 'file
 }>;
 export type ArchitectureResult = Readonly<{
   status: 'refused'; reason: 'incomplete-source' | 'invalid-source' | 'missing-owned-rust-fms-profile';
-  detail: string; repositoryAdmission: false;
+  detail: string; repositoryAdmission: false; coverage?: ContextCoverage;
 }> | Readonly<{
   status: 'checked'; repositoryAdmission: false; standard: typeof STANDARD;
-  sourceFiles: number; observedEdges: number; projectedImports: number; kernel: FeatureModuleReport;
+  sourceFiles: number; observedEdges: number; projectedImports: number; coverage: ContextCoverage;
+  ok: boolean; production: FeatureModuleReport; tests: FeatureModuleReport;
+}>;
+type ContextKind = 'production' | 'test';
+type Context = Readonly<{
+  package: string; target: string; targetKind: 'lib' | 'bin' | 'test'; source: string; kind: ContextKind;
+}>;
+type ContextCoverage = Readonly<{
+  contexts: Readonly<Record<string, Context>>;
+  productionFiles: readonly string[]; testFiles: readonly string[]; inactiveFiles: readonly string[];
+  inactiveModules: readonly number[]; moduleDeclarations: readonly number[];
+  productionEdges: readonly number[]; additionalTestEdges: readonly number[];
+  testProductionLinks: readonly Readonly<{ testEdge: number; productionEdge: number }>[];
+}>;
+type ParsedEdge = Readonly<{
+  index: number; context: string; kind: string; semantic: string; imported: ImportRecord;
 }>;
 
 function object(value: unknown): Record<string, unknown> {
@@ -35,10 +50,31 @@ function path(value: unknown): string {
     && result.split('/').every(part => part !== '' && part !== '.' && part !== '..'), 'portable source path required');
   return result;
 }
+function logical(value: unknown): string {
+  assert.equal(typeof value, 'string', 'logical module path required');
+  assert.ok(value === '' || (typeof value === 'string' && value.split('::').every(part => part.length > 0)));
+  return String(value);
+}
+function kind(value: unknown): ContextKind {
+  assert.ok(value === 'production' || value === 'test', 'typed Cargo context kind required');
+  return value;
+}
+function peerKey(context: Context): string {
+  return JSON.stringify([context.package, context.target, context.targetKind, context.source]);
+}
+function exactFields(value: Record<string, unknown>, fields: readonly string[]): void {
+  assert.deepEqual(Object.keys(value).sort(), [...fields].sort(), 'unknown or missing closed fact fields');
+}
+function imports(edges: readonly ParsedEdge[]): readonly ImportRecord[] {
+  return [...new Map(edges.map(edge => [JSON.stringify(edge.imported), edge.imported])).values()];
+}
 
-function sourceFacts(value: unknown): Readonly<{ files: readonly string[]; imports: readonly ImportRecord[]; edges: number }> {
+function sourceFacts(value: unknown): Readonly<{
+  files: readonly string[]; production: readonly ImportRecord[]; tests: readonly ImportRecord[];
+  edges: number; coverage: ContextCoverage;
+}> {
   const report = object(value);
-  assert.equal(report['schema'], 'keeper-rust-source-facts-v1');
+  assert.equal(report['schema'], 'keeper-rust-source-facts-v2');
   assert.equal(report['sourceProfile'], SOURCE_PROFILE);
   assert.equal(report['scope'], 'two-existing-native-roots-only');
   assert.equal(report['parser'], 'syn@3.0.3');
@@ -50,20 +86,65 @@ function sourceFacts(value: unknown): Readonly<{ files: readonly string[]; impor
   assert.ok(files.length > 0 && files.length <= 512 && owned.size === files.length, 'nonempty exact source census required');
   const snapshots = object(report['snapshots']);
   for (const file of files) assert.match(text(snapshots[file]), HASH, 'each source needs an original digest');
-  const contexts = new Set(array(report['modules']).flatMap(value => {
+  const contexts: Record<string, Context> = {};
+  const peers = new Map<string, Partial<Record<ContextKind, string>>>();
+  for (const [id, value] of Object.entries(object(report['contexts']))) {
+    text(id); const context = object(value);
+    exactFields(context, ['package', 'target', 'targetKind', 'source', 'kind']);
+    const packagePath = path(context['package']); const source = path(context['source']);
+    assert.match(text(snapshots[packagePath]), HASH, 'context manifest needs an original digest');
+    assert.ok(owned.has(source), 'context target is outside the source census');
+    const targetKind = context['targetKind'];
+    assert.ok(targetKind === 'lib' || targetKind === 'bin' || targetKind === 'test');
+    const selected: Context = { package: packagePath, target: text(context['target']), targetKind,
+      source, kind: kind(context['kind']) };
+    const key = peerKey(selected); const pair = peers.get(key) ?? {};
+    assert.equal(pair[selected.kind], undefined, 'duplicate typed Cargo target context');
+    pair[selected.kind] = id; peers.set(key, pair); contexts[id] = selected;
+  }
+  assert.ok(Object.keys(contexts).length > 0, 'Cargo contexts are required');
+  for (const context of Object.values(contexts)) {
+    const pair = peers.get(peerKey(context)); assert.ok(pair);
+    assert.ok(pair.test, 'every selected target needs its test context');
+    assert.equal(Boolean(pair.production), context.targetKind !== 'test', 'invalid or missing production peer');
+  }
+  const activeModules = new Set<string>(); const seen = new Set<string>();
+  const roots = new Set<string>(); const productionFiles = new Set<string>(); const testFiles = new Set<string>();
+  const inactiveModules: number[] = [];
+  array(report['modules']).forEach((value, index) => {
     const module = object(value);
-    const source = path(module['path']);
-    assert.ok(owned.has(source));
-    assert.equal(typeof module['active'], 'boolean');
-    return module['active'] === true ? [`${source}\0${text(module['context'])}`] : [];
-  }));
+    exactFields(module, ['context', 'contextKind', 'logicalPath', 'path', 'active', 'inline']);
+    const source = path(module['path']); const id = text(module['context']); const context = contexts[id];
+    assert.ok(owned.has(source) && context, 'module has no declared source/context');
+    assert.equal(kind(module['contextKind']), context.kind);
+    assert.equal(typeof module['active'], 'boolean'); assert.equal(typeof module['inline'], 'boolean');
+    const origin = logical(module['logicalPath']); seen.add(source);
+    if (source === context.source && origin === '' && module['inline'] === false) roots.add(id);
+    if (module['active'] === true) {
+      activeModules.add(JSON.stringify([source, id, origin]));
+      (context.kind === 'production' ? productionFiles : testFiles).add(source);
+    } else inactiveModules.push(index);
+  });
+  assert.equal(seen.size, owned.size, 'every source needs an active or explicitly inactive module observation');
+  assert.equal(roots.size, Object.keys(contexts).length, 'each context needs its observed target root');
+  const activeOrigin = (value: Record<string, unknown>): string => {
+    const from = path(value['from']); const id = text(value['context']); const context = contexts[id];
+    assert.ok(context, 'undeclared Cargo context'); assert.equal(kind(value['contextKind']), context.kind);
+    assert.ok(activeModules.has(JSON.stringify([from, id, logical(value['logicalPath'])])), 'reference has no active logical source context');
+    return id;
+  };
+  for (const value of array(report['externalReferences'])) {
+    const reference = object(value); activeOrigin(reference); text(reference['package']); text(reference['reference']);
+  }
   const edges = array(report['edges']);
-  const unique = new Map<string, ImportRecord>();
-  for (const value of edges) {
+  const parsed: ParsedEdge[] = []; const moduleDeclarations: number[] = [];
+  edges.forEach((value, index) => {
     const edge = object(value);
+    exactFields(edge, ['from', 'to', 'line', 'kind', 'mode', 'context', 'contextKind', 'logicalPath',
+      'reexport', 'reference', 'definition', 'externalPackage', 'via']);
     const from = path(edge['from']); const to = path(edge['to']);
     assert.ok(owned.has(from) && owned.has(to), 'owned edge leaves the observed census');
-    assert.ok(contexts.has(`${from}\0${text(edge['context'])}`), 'edge has no active source context');
+    const context = activeOrigin(edge);
     assert.ok(edge['mode'] === 'runtime' || edge['mode'] === 'type-only');
     assert.ok(typeof edge['line'] === 'number' && Number.isSafeInteger(edge['line']) && edge['line'] > 0);
     assert.equal(typeof edge['reexport'], 'boolean');
@@ -72,20 +153,37 @@ function sourceFacts(value: unknown): Readonly<{ files: readonly string[]; impor
     assert.ok(edge['externalPackage'] === null || typeof edge['externalPackage'] === 'string');
     const via = array(edge['via']).map(value => {
       const surface = object(value); const file = path(surface['path']);
-      assert.ok(owned.has(file)); text(surface['symbol']);
+      exactFields(surface, ['path', 'symbol', 'kind']); assert.ok(owned.has(file));
       assert.ok(surface['kind'] === 'reexport' || surface['kind'] === 'type-alias');
-      return file;
+      return { path: file, symbol: text(surface['symbol']), kind: surface['kind'] };
     });
-    assert.equal(to, via[0] ?? definition, 'import boundary differs from its observed public/alias surface');
-    text(edge['reference']);
+    assert.equal(to, via[0]?.path ?? definition, 'import boundary differs from its observed public/alias surface');
+    const reference = text(edge['reference']);
     assert.ok(edge['kind'] === 'module-declaration' || edge['kind'] === 'use' || edge['kind'] === 'reference');
     // Declaring a source module is topology; it is not a Rust value/type use.
-    if (edge['kind'] === 'module-declaration') continue;
+    if (edge['kind'] === 'module-declaration') { moduleDeclarations.push(index); return; }
     const imported: ImportRecord = { from, to, mode: edge['mode'], line: edge['line'], reexport: edge['reexport'] === true };
-    unique.set(JSON.stringify(imported), imported);
+    const semantic = JSON.stringify([from, to, edge['line'], logical(edge['logicalPath']), edge['kind'], edge['mode'],
+      edge['reexport'], reference, definition, edge['externalPackage'], via]);
+    parsed.push({ index, context, kind: edge['kind'], semantic, imported });
+  });
+  assert.ok(parsed.length > 0, 'an empty imported graph cannot qualify this adapter');
+  const production = parsed.filter(edge => contexts[edge.context]?.kind === 'production');
+  const productionByIdentity = new Map(production.map(edge => [JSON.stringify([edge.context, edge.semantic]), edge]));
+  assert.equal(productionByIdentity.size, production.length, 'duplicate production source edge');
+  const additions: ParsedEdge[] = []; const testProductionLinks: { testEdge: number; productionEdge: number }[] = [];
+  for (const edge of parsed.filter(edge => contexts[edge.context]?.kind === 'test')) {
+    const context = contexts[edge.context]; assert.ok(context);
+    const peer = peers.get(peerKey(context))?.production;
+    const covered = peer === undefined ? undefined : productionByIdentity.get(JSON.stringify([peer, edge.semantic]));
+    if (covered) testProductionLinks.push({ testEdge: edge.index, productionEdge: covered.index });
+    else additions.push(edge);
   }
-  assert.ok(unique.size > 0, 'an empty imported graph cannot qualify this adapter');
-  return { files, imports: [...unique.values()], edges: edges.length };
+  assert.equal(moduleDeclarations.length + production.length + testProductionLinks.length + additions.length, edges.length);
+  return { files, production: imports(production), tests: imports(additions), edges: edges.length,
+    coverage: { contexts, productionFiles: [...productionFiles].sort(), testFiles: [...testFiles].sort(),
+      inactiveFiles: files.filter(file => !productionFiles.has(file) && !testFiles.has(file)).sort(), inactiveModules,
+      moduleDeclarations, productionEdges: production.map(edge => edge.index), additionalTestEdges: additions.map(edge => edge.index), testProductionLinks } };
 }
 
 export function checkRustArchitecture(observed: unknown, profile?: RustFmsProfile): ArchitectureResult {
@@ -97,18 +195,25 @@ export function checkRustArchitecture(observed: unknown, profile?: RustFmsProfil
     if (!profile) return {
       status: 'refused', reason: 'missing-owned-rust-fms-profile',
       detail: 'No accepted consumer-owned feature/role/surface mapping is supplied; source completeness grants no architecture or repository admission.',
-      repositoryAdmission: false,
+      repositoryAdmission: false, coverage: facts.coverage,
     };
     assert.equal(profile.sourceProfile, SOURCE_PROFILE);
     assert.equal(profile.standardDigest, STANDARD.digest);
     const selected = [...profile.files, ...(profile.testFiles ?? [])];
     assert.equal(new Set(selected).size, selected.length, 'production/test file partition overlaps');
     assert.deepEqual([...selected].sort(), [...facts.files].sort(), 'every observed source requires explicit profile ownership');
+    assert.ok(facts.coverage.productionFiles.every(file => profile.files.includes(file)), 'active production source cannot be classified only as a test');
     assert.ok(profile.featureRoots.length > 0 && profile.roleRoots.length > 0, 'empty FMS mapping refused');
     const { sourceProfile: _sourceProfile, standardDigest: _standardDigest, ...mapping } = profile;
-    const kernel = checkFeatureModule({ ...mapping, imports: facts.imports });
+    const production = checkFeatureModule({ ...mapping, imports: facts.production });
+    // Only this marker is omitted: testEdge grants it no permission and never records production wiring.
+    const { compositionSurface: _compositionSurface, ...testSurfaces } = mapping.surfaces ?? {};
+    const testFiles = [...new Set([...(mapping.testFiles ?? []), ...facts.tests.map(edge => edge.from)])];
+    const tests = checkFeatureModule({ ...mapping, surfaces: testSurfaces,
+      files: mapping.files.filter(file => !testFiles.includes(file)), testFiles, imports: facts.tests });
     return { status: 'checked', repositoryAdmission: false, standard: STANDARD,
-      sourceFiles: facts.files.length, observedEdges: facts.edges, projectedImports: facts.imports.length, kernel };
+      sourceFiles: facts.files.length, observedEdges: facts.edges, projectedImports: facts.production.length + facts.tests.length,
+      coverage: facts.coverage, ok: production.ok && tests.ok, production, tests };
   } catch (error) {
     return { status: 'refused', reason: 'invalid-source', detail: error instanceof Error ? error.message : 'invalid source facts', repositoryAdmission: false };
   }

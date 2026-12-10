@@ -115,7 +115,7 @@ export async function collect(options: CollectionOptions): Promise<Record<string
   save(evidence, 'observations.json', { schema: 'keeper-rust-tool-observations-v1', compiler, cargo, snapshots: original });
   const observed = await run('producer', options.producer, [root, join(evidence, 'observations.json')], 4 * 1024 * 1024, [0, 1]);
   const report = parsed(observed.stdout);
-  assert.equal(report['schema'], 'keeper-rust-source-facts-v1');
+  assert.equal(report['schema'], 'keeper-rust-source-facts-v2');
   assert.equal(report['repositoryAdmission'], false);
   assert.equal(report['complete'], observed.exitCode === 0, 'original source outcome mismatch');
   const files = report['snapshots'];

@@ -61,16 +61,36 @@ types are not inferred as new file dependencies; their explicit owned type,
 import and expression paths remain observed. `runtime` marks a value reference
 or imported value, not a claim about Rust dynamic loading.
 
-Each owned edge preserves its original reference, selected Cargo context,
-terminal definition and any public reexport/type-alias surface chain. A caller
+Each v2 owned edge preserves its original reference, typed Cargo context,
+logical module origin, terminal definition and public reexport/type-alias surface chain. A caller
 through `keeper::run` depends on the public owner; that owner's republication
 separately depends on the implementation. A direct implementation path stays a
-direct edge. `fms.ts` passes these surface-bound uses to the public kernel and
-retains its full result. Module declarations remain topology, not use imports.
-All active contexts contribute; none are removed to make a profile pass. Every
-observed source file must appear exactly once in the explicit production/test
-partition. Mixed-purpose source still needs a faithful owning mapping; the tool
-does not assign one. An absent mapping is recorded as
+direct edge. `fms.ts` passes these surface-bound uses to two public kernel checks
+and retains both full results. Module declarations remain topology, not use imports.
+
+The production pass retains the complete supplied file/role/surface profile.
+The test pass receives additional or changed test-context imports. An otherwise
+identical test edge is linked to its production edge only within the same exact
+manifest, target name/kind and source path. Equality includes physical/logical
+origin, line, edge kind, mode, reference, reexport, definition, external package
+and the complete surface chain. Context labels or file endpoints alone are
+insufficient. Raw edge indices, production/test coverage links and declarations
+form an exhaustive partition; no original fact is deleted.
+
+Only the secondary test view omits `compositionSurface`, because test edges do
+not establish production assembly and that marker grants them no access. All
+other surfaces, republications and declarations remain intact. Additional test
+origins use their real physical paths as `testFiles` in that view; production
+imports from the same file remain independently checked. Overall architecture
+success requires both reports to pass. No diagnostics are filtered.
+
+Every observed source file still needs exactly one explicit ownership entry in
+the supplied production/test partition. An active production file cannot be
+classified only as a test. Active production/test file sets, inactive module
+indices and files inactive under all selected contexts remain in the coverage
+receipt. Inactivity grants no other-platform qualification. Mixed-purpose
+source still needs a faithful owning mapping; the tool does not assign one.
+An absent mapping is recorded as
 `missing-owned-rust-fms-profile`.
 
 The authoritative discriminating example is the actual
@@ -100,8 +120,8 @@ controls; it preserves the original native workflow and its qualification.
 
 For a local run, use those exact tools and a fresh absolute evidence directory
 outside the checkout. `KEEPER_RUST_FACTS_TEST_EXPORT_DIR` must be an existing
-fresh absolute directory. The Rust fixture test writes `public.json` and
-`deep.json` once. They contain actual parsed reports plus original temporary
+fresh absolute directory. The Rust fixture tests write public/deep, inline-test,
+changed-alias and composition-wiring JSON bundles once. They contain actual parsed reports plus original temporary
 source bytes; TypeScript checks every bundled hash before using the reports.
 The fixture Cargo metadata is explicitly test data and is not the actual
 Keeper metadata observation.

@@ -1,7 +1,8 @@
 use crate::conditions;
 use crate::input::{Error, Input};
 use crate::model::{
-    Diagnostic, Edge, External, Module, ModuleFact, Report, path_segments, use_imports,
+    ContextFact, ContextKind, Diagnostic, Edge, External, Module, ModuleFact, Report,
+    path_segments, use_imports,
 };
 use crate::resolve::{Resolution, Resolver};
 use std::collections::{BTreeMap, BTreeSet};
@@ -77,9 +78,16 @@ impl State {
             }
         };
         let index = self.modules.len();
+        let context_kind = if testing {
+            ContextKind::Test
+        } else {
+            ContextKind::Production
+        };
         self.modules.push(Module {
             package,
             context: context.clone(),
+            context_kind,
+            logical_path: logical.join("::"),
             path: path.clone(),
             parent,
             children: BTreeMap::new(),
@@ -93,6 +101,7 @@ impl State {
         });
         self.report.modules.push(ModuleFact {
             context: context.clone(),
+            context_kind,
             logical_path: logical.join("::"),
             path: path.clone(),
             active,
@@ -160,6 +169,8 @@ impl State {
                         kind: "module-declaration".into(),
                         mode: "type-only".into(),
                         context: context.clone(),
+                        context_kind,
+                        logical_path: logical.join("::"),
                         reexport: false,
                         reference: child.ident.to_string(),
                         definition: Some(child_path),
@@ -399,7 +410,7 @@ impl State {
 
 pub fn observe(input: Input) -> Result<Report, Error> {
     let report = Report {
-        schema: "keeper-rust-source-facts-v1",
+        schema: "keeper-rust-source-facts-v2",
         source_profile: "linux-x86_64-debug-all-targets-v1",
         scope: "two-existing-native-roots-only",
         compiler: input.compiler.clone(),
@@ -408,6 +419,7 @@ pub fn observe(input: Input) -> Result<Report, Error> {
         repository_admission: false,
         snapshots: BTreeMap::new(),
         source_files: input.sources.clone(),
+        contexts: BTreeMap::new(),
         modules: Vec::new(),
         edges: BTreeSet::new(),
         external_references: BTreeSet::new(),
@@ -433,10 +445,7 @@ pub fn observe(input: Input) -> Result<Report, Error> {
             );
         }
         for target in selected.targets {
-            if target
-                .kind
-                .iter()
-                .any(|kind| !matches!(kind.as_str(), "lib" | "bin" | "test"))
+            if target.kind.len() != 1 || !matches!(target.kind[0].as_str(), "lib" | "bin" | "test")
             {
                 state.diagnostic(
                     "unsupported-cargo-target",
@@ -458,6 +467,28 @@ pub fn observe(input: Input) -> Result<Report, Error> {
                     target.name,
                     target.kind.join(",")
                 );
+                let kind = if testing {
+                    ContextKind::Test
+                } else {
+                    ContextKind::Production
+                };
+                if state
+                    .report
+                    .contexts
+                    .insert(
+                        context.clone(),
+                        ContextFact {
+                            package: state.input.relative(&selected.manifest_path)?,
+                            target: target.name.clone(),
+                            target_kind: target.kind[0].clone(),
+                            source: path.clone(),
+                            kind,
+                        },
+                    )
+                    .is_some()
+                {
+                    return Err("duplicate Cargo context identity".into());
+                }
                 let index = state.read_module(ModuleInput {
                     package,
                     context,
@@ -569,6 +600,8 @@ pub fn record_resolution(
                     kind: kind.into(),
                     mode: mode.into(),
                     context: source.context.clone(),
+                    context_kind: source.context_kind,
+                    logical_path: source.logical_path.clone(),
                     reexport,
                     reference: path.join("::"),
                     definition,
@@ -583,6 +616,8 @@ pub fn record_resolution(
                     package,
                     reference: path.join("::"),
                     context: source.context.clone(),
+                    context_kind: source.context_kind,
+                    logical_path: source.logical_path.clone(),
                 });
             }
         }

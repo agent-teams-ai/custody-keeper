@@ -5,7 +5,7 @@
 //! Cargo metadata or qualify the actual Keeper source graph.
 
 use crate::input::{Dependency, Input, Package, Target};
-use crate::model::Report;
+use crate::model::{ContextKind, Edge, Report};
 use crate::observe::observe;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -17,6 +17,8 @@ const ORACLE_LIB: &str = "fixture-oracle/src/lib.rs";
 const ORACLE_SHARED: &str = "fixture-oracle/src/shared.rs";
 const ORACLE_OTHER: &str = "fixture-oracle/src/other.rs";
 const INIT_LIB: &str = "init-fixture/src/lib.rs";
+const INIT_PRIVATE: &str = "init-fixture/src/private.rs";
+const INIT_CHILD: &str = "init-fixture/features/child/wiring.rs";
 static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
 
 struct Fixture {
@@ -198,15 +200,30 @@ fn export_sample(directory: &std::path::Path, name: &str, fixture: &Fixture, rep
     .unwrap();
 }
 
-#[test]
-fn parsed_public_and_deep_fixtures_retain_distinct_import_boundaries() {
-    let export = std::env::var_os("KEEPER_RUST_FACTS_TEST_EXPORT_DIR").map(|path| {
+fn export_directory() -> Option<PathBuf> {
+    std::env::var_os("KEEPER_RUST_FACTS_TEST_EXPORT_DIR").map(|path| {
         let path = PathBuf::from(path);
         assert!(path.is_absolute(), "export directory must be absolute");
         let metadata = fs::symlink_metadata(&path).unwrap();
         assert!(metadata.is_dir() && !metadata.file_type().is_symlink());
         path.canonicalize().unwrap()
-    });
+    })
+}
+
+fn init_origin(report: &Report, edge: &Edge, kind: ContextKind, logical: &str) {
+    assert_eq!(edge.context_kind, kind);
+    assert_eq!(edge.logical_path, logical);
+    let context = &report.contexts[&edge.context];
+    assert_eq!(context.kind, kind);
+    assert_eq!(context.package, "init-fixture/Cargo.toml");
+    assert_eq!(context.target, "init_fixture");
+    assert_eq!(context.target_kind, "lib");
+    assert_eq!(context.source, INIT_LIB);
+}
+
+#[test]
+fn parsed_public_and_deep_fixtures_retain_distinct_import_boundaries() {
+    let export = export_directory();
     let mut fixture = Fixture::new();
     let public = fixture.report(Vec::new());
     complete(&public);
@@ -240,6 +257,224 @@ fn parsed_public_and_deep_fixtures_retain_distinct_import_boundaries() {
     assert_ne!(public.snapshots[INIT_LIB], deep.snapshots[INIT_LIB]);
     if let Some(directory) = &export {
         export_sample(directory, "deep.json", &fixture, &deep);
+    }
+}
+
+#[test]
+fn inline_tests_retain_private_edges_without_hiding_production_or_alias_changes() {
+    let export = export_directory();
+    let mut fixture = Fixture::new();
+    fixture.put(INIT_PRIVATE, "pub fn local() -> u8 { 3 }\n");
+    let own_source = "mod private;\npub fn baseline() -> u8 { oracle_fixture::make() }\n#[cfg(test)]\nmod tests { pub fn check() -> u8 { super::private::local() } }\n";
+    fixture.put(INIT_LIB, own_source);
+    let own = fixture.report(Vec::new());
+    complete(&own);
+    let private: Vec<_> = own
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.from == INIT_LIB
+                && edge.to == INIT_PRIVATE
+                && edge.reference == "super::private::local"
+        })
+        .collect();
+    assert_eq!(private.len(), 1);
+    assert!(private[0].context.ends_with(":test=true"));
+    init_origin(&own, private[0], ContextKind::Test, "tests");
+    assert!(own.modules.iter().any(|module| module.path == INIT_LIB
+        && module.logical_path == "tests"
+        && !module.active
+        && module.context.ends_with(":test=false")));
+    assert!(own.modules.iter().any(|module| module.path == INIT_LIB
+        && module.logical_path == "tests"
+        && module.active
+        && module.context.ends_with(":test=true")));
+    if let Some(directory) = &export {
+        export_sample(directory, "inline-own.json", &fixture, &own);
+    }
+
+    fixture.put(
+        INIT_LIB,
+        &own_source.replace("super::private::local()", "oracle_fixture::shared::make()"),
+    );
+    let foreign = fixture.report(Vec::new());
+    complete(&foreign);
+    let foreign_private: Vec<_> = foreign
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.from == INIT_LIB
+                && edge.to == ORACLE_SHARED
+                && edge.reference == "oracle_fixture::shared::make"
+        })
+        .collect();
+    assert_eq!(foreign_private.len(), 1);
+    assert!(foreign_private[0].context.ends_with(":test=true"));
+    init_origin(&foreign, foreign_private[0], ContextKind::Test, "tests");
+    assert!(foreign_private[0].via.is_empty());
+    if let Some(directory) = &export {
+        export_sample(directory, "inline-foreign.json", &fixture, &foreign);
+    }
+
+    fixture.put(INIT_LIB, &format!("{own_source}\n#[cfg(not(test))]\npub fn production_only() -> u8 {{ oracle_fixture::shared::make() }}\n"));
+    let production = fixture.report(Vec::new());
+    complete(&production);
+    let production_private: Vec<_> = production
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.from == INIT_LIB
+                && edge.to == ORACLE_SHARED
+                && edge.reference == "oracle_fixture::shared::make"
+        })
+        .collect();
+    assert_eq!(production_private.len(), 1);
+    assert!(production_private[0].context.ends_with(":test=false"));
+    init_origin(
+        &production,
+        production_private[0],
+        ContextKind::Production,
+        "",
+    );
+    assert!(production.edges.iter().any(|edge| edge.from == INIT_LIB
+        && edge.to == INIT_PRIVATE
+        && edge.reference == "super::private::local"
+        && edge.context.ends_with(":test=true")));
+    if let Some(directory) = &export {
+        export_sample(
+            directory,
+            "production-with-inline.json",
+            &fixture,
+            &production,
+        );
+    }
+
+    fixture.put(INIT_LIB, "mod private;\n#[cfg(not(test))]\nuse oracle_fixture::make as selected;\n#[cfg(test)]\nuse oracle_fixture::shared::make as selected;\npub fn baseline() -> u8 { selected() }\n");
+    let alias = fixture.report(Vec::new());
+    complete(&alias);
+    let call = |testing: bool| {
+        alias
+            .edges
+            .iter()
+            .find(|edge| {
+                edge.from == INIT_LIB
+                    && edge.reference == "selected"
+                    && edge.kind == "reference"
+                    && edge.context.ends_with(&format!(":test={testing}"))
+            })
+            .unwrap()
+    };
+    let production_call = call(false);
+    let test_call = call(true);
+    init_origin(&alias, production_call, ContextKind::Production, "");
+    init_origin(&alias, test_call, ContextKind::Test, "");
+    assert_ne!(production_call.context, test_call.context);
+    assert_eq!(production_call.line, test_call.line);
+    assert_eq!(production_call.definition.as_deref(), Some(ORACLE_SHARED));
+    assert_eq!(test_call.definition, production_call.definition);
+    assert_eq!(production_call.to, ORACLE_LIB);
+    assert_eq!(production_call.via.len(), 1);
+    assert_eq!(test_call.to, ORACLE_SHARED);
+    assert!(test_call.via.is_empty());
+    if let Some(directory) = &export {
+        export_sample(directory, "changed-test-alias.json", &fixture, &alias);
+    }
+}
+
+#[test]
+fn parsed_composition_keeps_production_wiring_and_inline_test_uses_distinct() {
+    let export = export_directory();
+    let mut fixture = Fixture::new();
+    fixture.put(INIT_PRIVATE, "pub fn local() -> u8 { 3 }\n");
+    fixture.put(INIT_CHILD, "pub fn build() -> u8 { 4 }\n");
+    let wired_source = "mod private;\n#[path = \"../features/child/wiring.rs\"]\nmod child;\npub fn baseline() -> u8 { oracle_fixture::make() }\npub fn assemble() -> u8 { child::build() }\n#[cfg(test)]\nmod tests { pub fn check() -> u8 { super::private::local() } }\n";
+    fixture.put(INIT_LIB, wired_source);
+    let wired = fixture.report(Vec::new());
+    complete(&wired);
+    let calls: Vec<_> = wired
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.from == INIT_LIB && edge.to == INIT_CHILD && edge.reference == "child::build"
+        })
+        .collect();
+    assert_eq!(calls.len(), 2);
+    assert!(
+        calls
+            .iter()
+            .any(|edge| edge.context.ends_with(":test=false"))
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|edge| edge.context.ends_with(":test=true"))
+    );
+    assert_eq!(calls[0].line, calls[1].line);
+    assert_eq!(calls[0].definition, calls[1].definition);
+    for edge in &calls {
+        let kind = if edge.context.ends_with(":test=false") {
+            ContextKind::Production
+        } else {
+            ContextKind::Test
+        };
+        init_origin(&wired, edge, kind, "");
+    }
+    if let Some(directory) = &export {
+        export_sample(directory, "wired-inline.json", &fixture, &wired);
+    }
+
+    fixture.put(
+        INIT_LIB,
+        &wired_source.replace("pub fn assemble()", "#[cfg(test)]\npub fn assemble()"),
+    );
+    let unwired = fixture.report(Vec::new());
+    complete(&unwired);
+    let test_wiring: Vec<_> = unwired
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.from == INIT_LIB && edge.to == INIT_CHILD && edge.reference == "child::build"
+        })
+        .collect();
+    assert_eq!(test_wiring.len(), 1);
+    assert!(test_wiring[0].context.ends_with(":test=true"));
+    init_origin(&unwired, test_wiring[0], ContextKind::Test, "");
+    if let Some(directory) = &export {
+        export_sample(directory, "unwired-inline.json", &fixture, &unwired);
+    }
+
+    fixture.put(
+        INIT_LIB,
+        &wired_source.replace("super::private::local()", "super::child::build()"),
+    );
+    let test_use = fixture.report(Vec::new());
+    complete(&test_use);
+    let original = test_use
+        .edges
+        .iter()
+        .find(|edge| {
+            edge.from == INIT_LIB
+                && edge.to == INIT_CHILD
+                && edge.reference == "child::build"
+                && edge.context.ends_with(":test=false")
+        })
+        .unwrap();
+    let added_test = test_use
+        .edges
+        .iter()
+        .find(|edge| {
+            edge.from == INIT_LIB
+                && edge.to == INIT_CHILD
+                && edge.reference == "super::child::build"
+        })
+        .unwrap();
+    assert!(added_test.context.ends_with(":test=true"));
+    init_origin(&test_use, original, ContextKind::Production, "");
+    init_origin(&test_use, added_test, ContextKind::Test, "tests");
+    assert_ne!(original.line, added_test.line);
+    assert_eq!(original.definition, added_test.definition);
+    if let Some(directory) = &export {
+        export_sample(directory, "illegal-test-wiring.json", &fixture, &test_use);
     }
 }
 
