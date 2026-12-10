@@ -498,7 +498,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: agent-teams-ai/agent-runtime/.github/workflows/ordinary-keeper-development.yml@c24734b91e5ffafc7130e999180bfda631addf7b
+    uses: agent-teams-ai/agent-runtime/.github/workflows/ordinary-keeper-development.yml@3d7ec0cac11d49f50f791c10274c7c78ca09e249
     with:
       export_artifact_id: ${{ needs.init-fixture.outputs.export_id }}
       export_artifact_digest: ${{ needs.init-fixture.outputs.export_digest }}
