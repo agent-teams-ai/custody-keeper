@@ -27,6 +27,7 @@ enum Mode {
     Pass,
     HoldCreateRequest,
     HoldCreateResponse,
+    HoldCreateResponseThenDeliver,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -907,10 +908,19 @@ fn relay(
                 return Err(original);
             }
             retained?;
-            if create && config.mode == Mode::HoldCreateResponse {
+            if create
+                && matches!(
+                    config.mode,
+                    Mode::HoldCreateResponse | Mode::HoldCreateResponseThenDeliver
+                )
+            {
                 hold(config, &client, report, deadline, "after_create_response")?;
-                report.response_discarded = true;
-                return Ok(());
+                if config.mode == Mode::HoldCreateResponse {
+                    report.response_discarded = true;
+                    return Ok(());
+                }
+                // Explicit delayed-success TEST mode uses the same retained
+                // reply and original socket. The normal delivery bound follows.
             }
             let exchange = report.requests.last_mut().expect("recorded request");
             exchange.delivery_started_monotonic_ms = create.then(|| monotonic_ms().ok()).flatten();

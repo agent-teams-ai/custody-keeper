@@ -115,3 +115,33 @@ verified all 154 tree leaves, the 12 changed paths and the frozen owner patch;
 the prior cutoff-before-cleanup finding was closed. Socket/Docker executions in
 this local checkpoint are zero. Fresh native cases, packed relocation and the
 Runtime PostgreSQL join remain required and cannot inherit an earlier PASS.
+
+## First hosted campaign and relay selection correction
+
+Commit `b46ddb9fecc04455da06942b84aecb68c5b84b6e` retained this implementation.
+Its [Source Facts run](https://github.com/agent-teams-ai/custody-keeper/actions/runs/48525273900)
+passed the actual 17 Rust and 18 TypeScript tests, complete collector and finite
+checks. The hosted producer stdout matched the local SHA above, and all 64 source
+snapshots matched the published tree.
+
+The [original native run](https://github.com/agent-teams-ai/custody-keeper/actions/runs/48525274491)
+failed: eight host Keeper test functions passed and c02 failed. Its four original
+subcases reached their required evidence, then the new delayed-success case
+selected `hold_create_response`. That existing negative mode deliberately drops
+the retained response after its barrier is released. The original relay recorded
+one Create, a complete real HTTP 201 of 294 bytes, 3204 ms from the recorded hold
+to relay completion, no early client EOF and zero delivered bytes. It discarded
+the response; the original Docker CLI
+returned an HTTP EOF error. This is an observed fixture-mode mismatch. The four
+new Stop/partial-Stop/EOF/short-expiry cases and producer export, packed relocation
+and Runtime PostgreSQL join were not executed. Original failure and cleanup debt
+remain retained; test rescue is not a Keeper release receipt.
+
+The narrow correction gives the positive case its own closed TEST
+`hold_create_response_then_deliver` selection. It uses the same original reply,
+socket and hold barrier, then the existing bounded delivery operation. The
+negative hold-and-discard mode stays unchanged. The existing three-second I/O,
+30-second relay lifetime and 60-second Unix-control aggregate limits remain.
+There is no second request, deadline renewal or owner-contract change. The
+positive case must prove real full delivery and its own Prepared/cleanup; the
+complete native chain must execute again on this corrected source.

@@ -1415,7 +1415,7 @@ fn late_request(events: &Events) {
 
 fn delayed_response_keeps_pending_input(events: &Events) {
     let (mut fixture, mut relay, reservation) =
-        start("c02-create-wait-delay", "hold_create_response");
+        start("c02-create-wait-delay", "hold_create_response_then_deliver");
     let held = relay.held("after_create_response");
     let (id, response) = original_response(&relay.evidence);
     fixture.id = Some(id.clone());
@@ -1457,8 +1457,18 @@ fn delayed_response_keeps_pending_input(events: &Events) {
     let wire = completed_wire(&relay, &relayed, &original);
     assert_eq!(wire["original_full_id"], id);
     assert_eq!(wire["response_sha256"], digest(&response));
+    assert_eq!(relayed["mode"], "hold_create_response_then_deliver");
+    assert_eq!(relayed["client_eof_before_release"], false);
     assert_eq!(relayed["response_discarded"], false);
     assert_eq!(relayed["release_observed"], true);
+    let create = relayed["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|value| value["method"] == "POST")
+        .unwrap();
+    assert_eq!(create["client_delivery_complete"], true);
+    assert_eq!(create["client_delivery_bytes"], wire["response_bytes"]);
     let observed = events.record(&fixture, "delayed-success-final", 1, 1);
     event_ids(&observed, &[&id], &[&id]);
     retain(

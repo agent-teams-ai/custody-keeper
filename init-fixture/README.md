@@ -299,6 +299,13 @@ direct Create commands timed out. Delayed real response, Stop, controller loss,
 short authority and full-timeout cases must qualify the changed owner before
 fresh relocation and Runtime join. Earlier failures and debts stay retained.
 
+The delayed-success case uses the distinct closed TEST relay selection
+`hold_create_response_then_deliver`: hold the one real response, then deliver its
+original bytes on the same socket under the existing I/O and lifetime bounds.
+The older `hold_create_response` remains hold-and-discard for negative cases.
+The first successor campaign used that negative selection in the positive case;
+its failed result is retained in the linked plan and requires a fresh campaign.
+
 ## Separate cold Create measurement
 
 The [bounded source plan](../docs/qualification/cold-create-measurement.md) adds
