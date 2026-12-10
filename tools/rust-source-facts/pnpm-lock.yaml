@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@agent-teams/feature-module-standard':
-        specifier: 0.4.11
-        version: 0.4.11
+        specifier: 0.4.14
+        version: 0.4.14
       '@types/node':
         specifier: 24.19.1
         version: 24.19.1
@@ -23,8 +23,8 @@ importers:
 
 packages:
 
-  '@agent-teams/feature-module-standard@0.4.11':
-    resolution: {integrity: sha512-EjLXP7vnJrgxuWN4lKLSrazZW1CmSrHnyxovfAR6lCzNO6a0wY+VuAwtkUHIftWza0Cjj7ZvYYsejZH8/GwFOg==}
+  '@agent-teams/feature-module-standard@0.4.14':
+    resolution: {integrity: sha512-WMaputt8rkgbXoi3C7RdAsjT9Ai3YzkD49OOpwWNgQ6OeRYmTwkKzha4q6FBTBqpkBFhXTO70qN2ijAsf0YlGQ==}
     engines: {node: ^24.18.0 || ^26.0.0, pnpm: '>=11.17.0 <12'}
     peerDependencies:
       '@agent-teams/engineering-foundation': ^1.8.0 || ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -169,7 +169,7 @@ packages:
 
 snapshots:
 
-  '@agent-teams/feature-module-standard@0.4.11': {}
+  '@agent-teams/feature-module-standard@0.4.14': {}
 
   '@types/node@24.19.1':
     dependencies:

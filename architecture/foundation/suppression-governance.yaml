@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "governedRoots": [
+    "client-fixture",
+    "fixture-oracle",
+    "init-fixture",
+    "tools/rust-source-facts",
+    "scripts"
+  ],
+  "nonWaivableRulePrefixes": [
+    "architecture.",
+    "quality."
+  ],
+  "waivers": []
+}

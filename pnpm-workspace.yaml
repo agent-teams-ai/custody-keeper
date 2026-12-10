@@ -1,0 +1,13 @@
+packages:
+  - client-fixture/packages/*
+  - tools/rust-source-facts
+autoInstallPeers: false
+strictPeerDependencies: true
+engineStrict: true
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - '@agent-teams/engineering-foundation@4.3.1'
+  - '@agent-teams/feature-module-standard@0.4.14'
+  - 'stack-toolchain@0.6.0'
+  - 'node-or-bun@0.3.0'
+

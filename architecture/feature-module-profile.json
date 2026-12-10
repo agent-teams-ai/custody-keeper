@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "status": "adopted",
+  "standard": {
+    "id": "agent-teams.feature-module-standard",
+    "version": "v1.1",
+    "repository": "agent-teams-ai/.github",
+    "path": "docs/architecture/feature-module-standard/v1.1.md",
+    "commit": "89b5d7c512d9c4b5ae63709857a0d71cb2e6d178",
+    "digest": "sha256:cfa088ef7396139554fe5e3bcc839271b23299c6b60c569a3a7f1cd7c9f0bc6c"
+  },
+  "productionRoots": [
+    "client-fixture/packages",
+    "init-fixture/src",
+    "fixture-oracle/crates/guardian/src/bin/negotiated-guardian-fixture.rs"
+  ],
+  "applicationRoots": [],
+  "excludedRoots": [],
+  "modules": [
+    {
+      "id": "native-contract-sdk",
+      "role": "sdk",
+      "root": "client-fixture/packages/contract",
+      "sourceRoot": "client-fixture/packages/contract/src",
+      "testRoots": [],
+      "featuresRoot": "client-fixture/packages/contract",
+      "moduleComposition": [],
+      "features": [
+        {
+          "id": "native-contract",
+          "root": "client-fixture/packages/contract/src",
+          "layers": [
+            {
+              "role": "contracts",
+              "root": "client-fixture/packages/contract/src"
+            }
+          ]
+        }
+      ],
+      "surfaces": {
+        "public": [
+          "client-fixture/packages/contract/src/index.ts"
+        ]
+      },
+      "useEdges": [],
+      "republications": [],
+      "ownershipExceptions": []
+    },
+    {
+      "id": "native-client-sdk",
+      "role": "sdk",
+      "root": "client-fixture/packages/client",
+      "sourceRoot": "client-fixture/packages/client/src",
+      "testRoots": [
+        "client-fixture/packages/client/tests"
+      ],
+      "featuresRoot": "client-fixture/packages/client",
+      "moduleComposition": [],
+      "features": [
+        {
+          "id": "native-client",
+          "root": "client-fixture/packages/client/src",
+          "layers": [
+            {
+              "role": "adapters",
+              "root": "client-fixture/packages/client/src"
+            }
+          ]
+        }
+      ],
+      "surfaces": {
+        "public": [
+          "client-fixture/packages/client/src/index.ts",
+          "client-fixture/packages/client/src/development-support.ts"
+        ]
+      },
+      "useEdges": [],
+      "republications": [],
+      "ownershipExceptions": []
+    },
+    {
+      "id": "native-custody",
+      "role": "testing",
+      "root": "init-fixture",
+      "sourceRoot": "init-fixture/src",
+      "testRoots": [
+        "init-fixture/tests"
+      ],
+      "moduleComposition": [],
+      "features": [
+        {
+          "id": "native-custody",
+          "root": "init-fixture",
+          "layers": [
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/bin/custody-controller-fixture.rs"
+            },
+            {
+              "role": "composition",
+              "root": "init-fixture/src/bin/custody-daemon-relay-fixture.rs"
+            },
+            {
+              "role": "composition",
+              "root": "init-fixture/src/bin/custody-keeper-fixture.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/clock.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/control.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/daemon_relay.rs"
+            },
+            {
+              "role": "contracts",
+              "root": "init-fixture/src/deadline.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/keeper/client_protocol.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/keeper/docker.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/keeper/identity_reader.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/keeper/io.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/keeper/io_probe.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/keeper/journal.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/keeper/mod.rs"
+            },
+            {
+              "role": "composition",
+              "root": "init-fixture/src/lib.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/main.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/owner.rs"
+            },
+            {
+              "role": "contracts",
+              "root": "init-fixture/src/protocol.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/synthetic.rs"
+            },
+            {
+              "role": "adapters",
+              "root": "init-fixture/src/unix.rs"
+            }
+          ]
+        }
+      ],
+      "surfaces": {
+        "public": [
+          "init-fixture/src/clock.rs",
+          "init-fixture/src/control.rs",
+          "init-fixture/src/deadline.rs",
+          "init-fixture/src/protocol.rs",
+          "init-fixture/src/unix.rs"
+        ]
+      },
+      "useEdges": [],
+      "republications": [],
+      "ownershipExceptions": []
+    },
+    {
+      "id": "guardian-negotiation",
+      "role": "testing",
+      "root": "fixture-oracle/crates/guardian",
+      "sourceRoot": "fixture-oracle/crates/guardian/src",
+      "testRoots": [
+        "fixture-oracle/crates/guardian/tests/negotiated_fixture.rs"
+      ],
+      "moduleComposition": [],
+      "features": [
+        {
+          "id": "guardian-negotiation",
+          "root": "fixture-oracle/crates/guardian",
+          "layers": [
+            {
+              "role": "adapters",
+              "root": "fixture-oracle/crates/guardian/src/bin/negotiated-guardian-fixture.rs"
+            }
+          ]
+        }
+      ],
+      "surfaces": {},
+      "useEdges": [],
+      "republications": [],
+      "ownershipExceptions": []
+    }
+  ],
+  "topology": {
+    "sourcePolicy": "architecture/foundation/source-dependencies.yaml"
+  },
+  "extensions": [
+    {
+      "id": "closed-test-native-profile",
+      "authority": "NATIVE-CONTRACT.md",
+      "rule": "Selected source/module adoption is limited to the closed native TEST lane; no production authority, native tuple, or consumer profile is admitted."
+    },
+    {
+      "id": "broader-source-quality-census",
+      "authority": "architecture/foundation/source-census.json",
+      "rule": "Quality topology preserves the public FMS projection and includes all maintained tooling and exact historical native sources under their actual quality gates."
+    },
+    {
+      "id": "explicit-native-feature-roots",
+      "authority": "docs/decisions/0001-mixed-stack-bootstrap.md",
+      "rule": "The finite Rust profile supplies literal feature roots without an optional features-container field. The root adapter requires that same shape, roles, surfaces and complete production/test source join; it invents no container for a top-level native feature."
+    }
+  ],
+  "deviations": [
+    {
+      "id": "immutable-historical-compatibility",
+      "scope": {
+        "manifest": "provenance/oracle-source.json",
+        "manifestSha256": "5f946e9ef56f007e195e77b653b0912d060e5d905a67adf8ba4c0d042824e2d0",
+        "packages": [
+          "historical-atomic-state-file",
+          "historical-boundary-protocol",
+          "historical-guardian",
+          "historical-supervisor"
+        ]
+      },
+      "rationale": "The exact frozen behavioral oracle is retained under original Cargo identities and quality/native gates; it is not rewritten or represented as new production FMS layers. Existing caller/symbol/public-boundary tuples are checked by the finite native join.",
+      "owner": "custody-keeper maintainers",
+      "reviewTrigger": "Any historical byte, manifest entry, caller, public symbol, reference mode or production selection changes."
+    }
+  ],
+  "architectureDocument": "docs/architecture/mixed-stack-source-ownership.md",
+  "decisionRecords": [
+    "docs/decisions/0001-mixed-stack-bootstrap.md"
+  ],
+  "enforcementCommands": [
+    "pnpm run quality:client",
+    "pnpm run quality:census",
+    "pnpm run quality:topology",
+    "pnpm run quality:scope",
+    "pnpm run typecheck",
+    "pnpm run quality:typed",
+    "pnpm run test",
+    "pnpm run quality:native",
+    "pnpm run quality:fms",
+    "pnpm run foundation:check"
+  ]
+}

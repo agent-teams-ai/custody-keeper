@@ -687,10 +687,12 @@ the exact artifact/client tuple and final Runtime/LMU adoption remain unfinished
 
 The intended owned repository also owes the organization
 [new repository bootstrap](https://github.com/agent-teams-ai/.github/blob/main/docs/repository-admission.md#new-repository-bootstrap),
-including full FMS v1.1 adoption and actual native Foundation coverage. Its current
-Rust stack remains `unsupported_stack_pending` under the existing configuration
-checker until the Foundation/Central owners deliver a reviewed native adapter.
-Native fixture PASS, an absent JavaScript manifest, a plan or a private repository
-does not satisfy or exempt that route. Do not fabricate a pnpm/Bun package to
-obtain a green bootstrap. Implementation and fixture evidence can advance while
-this precise owner prerequisite remains pending.
+including full FMS v1.1 adoption and actual native Foundation coverage. The
+[mixed-stack source decision](docs/decisions/0001-mixed-stack-bootstrap.md) now
+configures real root Foundation/FMS/Stack tooling, complete source ownership and
+the original native execution route. Its exact historical compatibility scope
+does not exempt native source from quality gates. The final source result keeps
+both admission fields false. Published-source qualification, Central
+registration, installed required-check enforcement and resulting-main evidence
+are still required before repository admission can be claimed. No source profile
+or native fixture result selects a production Runtime/LMU profile.

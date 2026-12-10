@@ -1,0 +1,86 @@
+name: Repository Quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-quality-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Complete mixed-stack quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the exact source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Select original native-consumer Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.22.3'
+      - name: Select original native-consumer pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: '11.25.0'
+          run_install: false
+      - name: Retain the original executable paths
+        shell: bash
+        run: |
+          printf 'KEEPER_CLIENT_NODE=%s\n' "$(command -v node)" >> "$GITHUB_ENV"
+          printf 'KEEPER_CLIENT_PNPM=%s\n' "$(command -v pnpm)" >> "$GITHUB_ENV"
+      - name: Select repository and source-facts Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '26.12.1'
+      - name: Select repository and source-facts pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: '11.28.10'
+          run_install: false
+          dest: ~/setup-pnpm-bootstrap
+      - name: Install the repository and source-facts workspace closure
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+      - name: Restore the original frozen client closure after the root install
+        shell: bash
+        run: |
+          export PATH="$(dirname "$KEEPER_CLIENT_NODE"):$(dirname "$KEEPER_CLIENT_PNPM"):$PATH"
+          "$KEEPER_CLIENT_PNPM" --dir client-fixture install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+      - name: Select native compiler and original evidence roots
+        shell: bash
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+          printf 'KEEPER_BOOTSTRAP_EVIDENCE=%s/keeper-bootstrap-%s-%s\n' "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          printf 'CARGO_HOME=%s/keeper-bootstrap-cargo\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/keeper-bootstrap-cargo" evidence/bootstrap
+          git rev-parse HEAD > evidence/bootstrap/source.txt
+          git rev-parse HEAD^{tree} >> evidence/bootstrap/source.txt
+          node --version >> evidence/bootstrap/source.txt
+          pnpm --version >> evidence/bootstrap/source.txt
+          sha256sum pnpm-lock.yaml client-fixture/pnpm-lock.yaml tools/rust-source-facts/pnpm-lock.yaml >> evidence/bootstrap/source.txt
+      - name: Execute the complete native script route
+        run: pnpm run check
+      - name: Retain source, failures and original process observations
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: repository-quality-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            evidence/
+            ${{ env.KEEPER_BOOTSTRAP_EVIDENCE }}/
+            !${{ env.KEEPER_BOOTSTRAP_EVIDENCE }}/cargo-target/
+            !${{ env.KEEPER_BOOTSTRAP_EVIDENCE }}/borrowed-ef-tools/
+          if-no-files-found: error
+          retention-days: 30
+

@@ -1,0 +1,326 @@
+{
+  "schemaVersion": 1,
+  "scope": "complete maintained source quality; TEST-only FMS selection; no production admission",
+  "groups": [
+    {
+      "boundaryId": "native-contract-sdk",
+      "files": [
+        "client-fixture/packages/contract/src/index.ts"
+      ],
+      "gates": [
+        "quality:client",
+        "typecheck",
+        "quality:typed"
+      ]
+    },
+    {
+      "boundaryId": "native-client-sdk",
+      "files": [
+        "client-fixture/packages/client/src/channel.ts",
+        "client-fixture/packages/client/src/correlation.ts",
+        "client-fixture/packages/client/src/decode.ts",
+        "client-fixture/packages/client/src/development-support.ts",
+        "client-fixture/packages/client/src/index.ts",
+        "client-fixture/packages/client/src/selection.ts"
+      ],
+      "gates": [
+        "quality:client",
+        "typecheck",
+        "quality:typed"
+      ]
+    },
+    {
+      "boundaryId": "client-qualification",
+      "files": [
+        "client-fixture/consumer/native.test.ts",
+        "client-fixture/consumer/node-document.test.ts",
+        "client-fixture/consumer/relocation-refusal.ts",
+        "client-fixture/consumer/signed-node.ts",
+        "client-fixture/consumer/support.ts",
+        "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/install-native-tools.ts",
+        "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/native-tools.ts",
+        "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/registry-fixture.ts",
+        "client-fixture/node-payload/payload.ts",
+        "client-fixture/tests/client-boundaries.test.ts",
+        "client-fixture/tests/development-support.test.ts",
+        "client-fixture/tests/failed-create-diagnostics.test.ts",
+        "client-fixture/tools/failed-create-diagnostics.ts",
+        "client-fixture/tools/qualify.ts",
+        "client-fixture/tools/signed-node.ts"
+      ],
+      "gates": [
+        "quality:client",
+        "typecheck",
+        "quality:native"
+      ]
+    },
+    {
+      "boundaryId": "native-oracle",
+      "files": [
+        "fixture-oracle/crates/atomic-state-file/src/lib.rs",
+        "fixture-oracle/crates/boundary-protocol/src/bin/protocol-compat-server.rs",
+        "fixture-oracle/crates/boundary-protocol/src/lib.rs",
+        "fixture-oracle/crates/guardian/src/bin/fixture-child.rs",
+        "fixture-oracle/crates/guardian/src/bin/fixture-setsid-escape.rs",
+        "fixture-oracle/crates/guardian/src/bin/negotiated-guardian-fixture.rs",
+        "fixture-oracle/crates/guardian/src/bin/spike-guardian.rs",
+        "fixture-oracle/crates/guardian/src/lib.rs",
+        "fixture-oracle/crates/guardian/src/unix_containment.rs",
+        "fixture-oracle/crates/guardian/tests/guardian_evidence.rs",
+        "fixture-oracle/crates/guardian/tests/negotiated_fixture.rs",
+        "fixture-oracle/crates/guardian/tests/unix_containment_evidence.rs",
+        "fixture-oracle/crates/supervisor/src/bin/supervisor-driver.rs",
+        "fixture-oracle/crates/supervisor/src/bin/synthetic_host.rs",
+        "fixture-oracle/crates/supervisor/src/lib.rs",
+        "fixture-oracle/crates/supervisor/tests/supervisor_evidence.rs",
+        "fixture-oracle/crates/supervisor/tests/supervisor_host_evidence.rs"
+      ],
+      "gates": [
+        "quality:native"
+      ]
+    },
+    {
+      "boundaryId": "native-custody",
+      "files": [
+        "init-fixture/src/bin/custody-controller-fixture.rs",
+        "init-fixture/src/bin/custody-daemon-relay-fixture.rs",
+        "init-fixture/src/bin/custody-keeper-fixture.rs",
+        "init-fixture/src/clock.rs",
+        "init-fixture/src/control.rs",
+        "init-fixture/src/daemon_relay.rs",
+        "init-fixture/src/deadline.rs",
+        "init-fixture/src/keeper/client_protocol.rs",
+        "init-fixture/src/keeper/docker.rs",
+        "init-fixture/src/keeper/identity_reader.rs",
+        "init-fixture/src/keeper/io.rs",
+        "init-fixture/src/keeper/io_probe.rs",
+        "init-fixture/src/keeper/journal.rs",
+        "init-fixture/src/keeper/mod.rs",
+        "init-fixture/src/lib.rs",
+        "init-fixture/src/main.rs",
+        "init-fixture/src/owner.rs",
+        "init-fixture/src/protocol.rs",
+        "init-fixture/src/synthetic.rs",
+        "init-fixture/src/unix.rs",
+        "init-fixture/tests/native_child_io.rs",
+        "init-fixture/tests/native_client_protocol.rs",
+        "init-fixture/tests/native_init.rs",
+        "init-fixture/tests/native_keeper.rs",
+        "init-fixture/tests/native_keeper/create_ack.rs",
+        "init-fixture/tests/native_keeper/isolation.rs",
+        "init-fixture/tests/native_keeper/lifecycle.rs",
+        "init-fixture/tests/native_keeper/live_ack.rs",
+        "init-fixture/tests/relay_io.rs"
+      ],
+      "gates": [
+        "quality:native"
+      ]
+    },
+    {
+      "boundaryId": "rust-facts-tooling",
+      "files": [
+        "tools/rust-source-facts/collect.ts",
+        "tools/rust-source-facts/fms.ts",
+        "tools/rust-source-facts/keeper-module-candidate.ts",
+        "tools/rust-source-facts/keeper-module-profile.ts",
+        "tools/rust-source-facts/module-join.ts",
+        "tools/rust-source-facts/src/conditions.rs",
+        "tools/rust-source-facts/src/input.rs",
+        "tools/rust-source-facts/src/macros.rs",
+        "tools/rust-source-facts/src/main.rs",
+        "tools/rust-source-facts/src/model.rs",
+        "tools/rust-source-facts/src/observe.rs",
+        "tools/rust-source-facts/src/regression.rs",
+        "tools/rust-source-facts/src/resolve.rs",
+        "tools/rust-source-facts/tests/historical-inputs.test.ts",
+        "tools/rust-source-facts/tests/input.test.ts",
+        "tools/rust-source-facts/tests/module-join.test.ts",
+        "tools/rust-source-facts/tests/public-kernel.test.ts"
+      ],
+      "gates": [
+        "typecheck",
+        "quality:native"
+      ]
+    },
+    {
+      "boundaryId": "repository-quality",
+      "files": [
+        "scripts/bootstrap-inputs.ts",
+        "scripts/check-client-tooling.ts",
+        "scripts/check-feature-modules.ts",
+        "scripts/check-native-fixtures.ts",
+        "scripts/check-source-census.ts",
+        "scripts/check-source-topology.ts",
+        "scripts/cold-create-measurement.py",
+        "scripts/export-offline-tooling.py",
+        "scripts/native-development-bundle.py",
+        "scripts/run-init-container.sh",
+        "scripts/select-init-inputs.py",
+        "scripts/tests/bootstrap-source.test.ts"
+      ],
+      "gates": [
+        "typecheck",
+        "test",
+        "quality:native"
+      ]
+    },
+    {
+      "boundaryId": "contract-negative-probes",
+      "files": [
+        "client-fixture/consumer/contract-only.test.ts"
+      ],
+      "gates": [
+        "quality:client",
+        "typecheck",
+        "quality:native"
+      ]
+    },
+    {
+      "boundaryId": "node-payload-loader",
+      "files": [
+        "client-fixture/node-payload/bootstrap.ts"
+      ],
+      "gates": [
+        "quality:client",
+        "typecheck",
+        "quality:native"
+      ]
+    },
+    {
+      "boundaryId": "native-client-tests",
+      "files": [
+        "client-fixture/packages/client/tests/channel.test.ts"
+      ],
+      "gates": [
+        "quality:client",
+        "typecheck",
+        "quality:native"
+      ]
+    }
+  ],
+  "frozenInputs": [
+    {
+      "path": "client-fixture/pnpm-lock.yaml",
+      "sha256": "2c0a8ee5085a3bb31d67b28d8aa2271e7135b065a61a2ba26115e14d8aba2d58"
+    },
+    {
+      "path": "client-fixture/package.json",
+      "sha256": "8c9d5662c16dc62de618dbd0faa0102bd0efd6acd275e5c42fe38cc17f60938f"
+    },
+    {
+      "path": "client-fixture/packages/client/package.json",
+      "sha256": "b3c331af89efa9aa8d696b8297e3ea7bab71bbdeaf88d7c0d0faec40d96453d3"
+    },
+    {
+      "path": "client-fixture/packages/contract/package.json",
+      "sha256": "06a5139405d99de6084c142e9380b464b1eb02d653c70bd182b8bad971faffd6"
+    },
+    {
+      "path": "client-fixture/tsconfig.base.json",
+      "sha256": "b68770170707738ca86036260691b1daab2a4872f2282ecb29028bc174a68860"
+    },
+    {
+      "path": "fixture-oracle/Cargo.lock",
+      "sha256": "4454d8a95dc70aa37b8d9567b58aa2ab388e47efeea9397aeed734022fee9af7"
+    },
+    {
+      "path": "init-fixture/Cargo.lock",
+      "sha256": "ed38d42cf6a2f7c270c2bdd15c9930613cd2b3ae225848dd938fde3e64adf3f9"
+    },
+    {
+      "path": "tools/rust-source-facts/Cargo.lock",
+      "sha256": "76cb6219a8d489afdc3fae945a39f9208b76a3ad9ab46fe96921b6a23543672a"
+    },
+    {
+      "path": "provenance/oracle-source.json",
+      "sha256": "5f946e9ef56f007e195e77b653b0912d060e5d905a67adf8ba4c0d042824e2d0"
+    },
+    {
+      "path": "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/inputs.json",
+      "sha256": "cab9728edcad2f402a921956c15c91e4e66b6444fea7e76698ba475829417f2b"
+    },
+    {
+      "path": "client-fixture/tsconfig.json",
+      "sha256": "d0809d4334afc811abe9d7bded316e47d9563ab553e346ed3ef963cd119454f2"
+    },
+    {
+      "path": "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "path": "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/extension-foundation-node-artifact-0.0.0.tgz",
+      "sha256": "4731b6cdff8c33b2d133c9ffdb1b1f25d2ecb690a7daf11eecbc90416cb4e537"
+    },
+    {
+      "path": "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/install-native-tools.ts",
+      "sha256": "ce3878c8914e52a57c4f7d38710339d87f743a4f6ad0e3274ff4298df0d955ab"
+    },
+    {
+      "path": "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/native-tools.ts",
+      "sha256": "7235609d7c9bff3ff73c928dfa51ba182cc80e6e1309ae821b346e9a2983f13a"
+    },
+    {
+      "path": "client-fixture/fixtures/ef/d1a711d8772c2c7498c1710d7837552ef3fc0975/registry-fixture.ts",
+      "sha256": "814eaf26e62c1002d9a916088fb92558ba816a14d3ccc0bae938a34d4c5bb0a2"
+    }
+  ],
+  "qualityTopology": {
+    "censusRoots": [
+      "client-fixture",
+      "fixture-oracle",
+      "init-fixture",
+      "tools/rust-source-facts",
+      "scripts"
+    ],
+    "packageRoots": [
+      "client-fixture",
+      "tools/rust-source-facts"
+    ],
+    "sourceRoots": [
+      "fixture-oracle/crates/atomic-state-file/src",
+      "fixture-oracle/crates/boundary-protocol/src",
+      "fixture-oracle/crates/guardian/src",
+      "fixture-oracle/crates/supervisor/src",
+      "tools/rust-source-facts/src"
+    ],
+    "testRoots": [
+      "client-fixture/tests",
+      "scripts/tests",
+      "tools/rust-source-facts/tests",
+      "fixture-oracle/crates/guardian/tests",
+      "fixture-oracle/crates/supervisor/tests",
+      "client-fixture/packages/client/tests"
+    ],
+    "toolingFiles": [
+      "scripts/bootstrap-inputs.ts",
+      "scripts/check-client-tooling.ts",
+      "scripts/check-feature-modules.ts",
+      "scripts/check-native-fixtures.ts",
+      "scripts/check-source-census.ts",
+      "scripts/check-source-topology.ts",
+      "scripts/tests/bootstrap-source.test.ts"
+    ]
+  },
+  "reviewedMetadataSuccessors": [
+    {
+      "path": "client-fixture/package.json",
+      "previousSha256": "5bdbde8226e354e6fc964fcdce4a5ab12d5f6b4505b17baa7b0b305d16569a53",
+      "sha256": "8c9d5662c16dc62de618dbd0faa0102bd0efd6acd275e5c42fe38cc17f60938f",
+      "changedFields": [
+        "scripts.check"
+      ],
+      "decision": "docs/decisions/0001-mixed-stack-bootstrap.md",
+      "reason": "Move the unchanged private Channel white-box test to its actual SDK package while retaining four original compiler invocations and all 15 original test cases; dependencies, exports, toolchains and locks are unchanged."
+    },
+    {
+      "path": "client-fixture/tsconfig.json",
+      "previousSha256": "afb7dc0bd38dda73326f6216125a69e43347a4e3aa43d9bf4234665b42908099",
+      "sha256": "d0809d4334afc811abe9d7bded316e47d9563ab553e346ed3ef963cd119454f2",
+      "changedFields": [
+        "include"
+      ],
+      "decision": "docs/decisions/0001-mixed-stack-bootstrap.md",
+      "reason": "Move the unchanged private Channel white-box test to its actual SDK package while retaining four original compiler invocations and all 15 original test cases; dependencies, exports, toolchains and locks are unchanged."
+    }
+  ]
+}

@@ -38,20 +38,20 @@ class FixtureClient implements FixtureController {
     this.connected = this.connection.promise;
     this.prepared = this.preparation.promise;
     this.closed = this.completion.promise;
-    void this.connected.catch(() => undefined);
-    void this.prepared.catch(() => undefined);
-    this.channel = new Channel(control, (value, size) => this.receive(value, size, imageId), error => {
+    void this.connected.catch(() => {});
+    void this.prepared.catch(() => {});
+    this.channel = new Channel(control, (value, size) => { this.receive(value, size, imageId); }, error => {
       this.connection.reject(error);
       this.preparation.reject(error);
     });
-    const helloTimer = setTimeout(() => this.channel.fail(new Error('hello_timeout_custody_unknown')), 3000);
-    const readyTimer = setTimeout(() => this.channel.fail(new Error('ready_timeout_custody_unknown')), 35000);
-    void this.connected.finally(() => clearTimeout(helloTimer)).catch(() => undefined);
-    void this.prepared.finally(() => clearTimeout(readyTimer)).catch(() => undefined);
-    if (reference.mode === 'cleanup_only_recovery') this.preparation.reject(new Error('cleanup_only_has_no_prepared_workload'));
+    const helloTimer = setTimeout(() => { this.channel.fail(new Error('hello_timeout_custody_unknown')); }, 3000);
+    const readyTimer = setTimeout(() => { this.channel.fail(new Error('ready_timeout_custody_unknown')); }, 35000);
+    void this.connected.finally(() => { clearTimeout(helloTimer); }).catch(() => {});
+    void this.prepared.finally(() => { clearTimeout(readyTimer); }).catch(() => {});
+    if (reference.mode === 'cleanup_only_recovery') { this.preparation.reject(new Error('cleanup_only_has_no_prepared_workload')); }
     this.capture(child.stdout, 'stdout');
     this.capture(child.stderr, 'stderr');
-    const abort = () => this.channel.fail(new Error('controller_cancelled_custody_unknown'));
+    const abort = () => { this.channel.fail(new Error('controller_cancelled_custody_unknown')); };
     signal?.addEventListener('abort', abort, { once: true });
     child.once('error', (error: Error) => { this.spawnError = error.message; this.channel.fail(error); });
     child.once('close', (exitCode, exitSignal) => {
@@ -63,23 +63,23 @@ class FixtureClient implements FixtureController {
         stdoutEof: this.stdoutEof, stderrEof: this.stderrEof, controlEof: this.channel.eof,
         controlFault: this.channel.fault, stdoutBytes: this.stdoutBytes, stderrBytes: this.stderrBytes, diagnostics: this.diagnostics }));
     });
-    if (signal?.aborted) abort();
-    else void this.channel.write({ kind: 'keeper_client_hello', schema: FIXTURE_SCHEMA, versions: [1],
+    if (signal?.aborted === true) { abort(); }
+    else { void this.channel.write({ kind: 'keeper_client_hello', schema: FIXTURE_SCHEMA, versions: [1],
       selection: 'development-fixture', profile: FIXTURE_PROFILE, attempt: reference.attempt,
-      purpose: reference.purpose, mode: reference.mode, configuration_sha256: reference.configurationSha256 }).catch(error => this.channel.fail(error));
+      purpose: reference.purpose, mode: reference.mode, configuration_sha256: reference.configurationSha256 }).catch((error: unknown) => { this.channel.fail(error); }); }
   }
 
   private capture(stream: Readable | null, name: 'stdout' | 'stderr'): void {
     if (!stream) { this.channel.fail(new Error('bootstrap_pipe_missing_outcome_unknown')); return; }
     stream.on('data', (value: unknown) => {
       if (!Buffer.isBuffer(value)) { this.channel.fail(new Error('bootstrap_bytes_required')); return; }
-      if (name === 'stdout') this.stdoutBytes += value.length; else this.stderrBytes += value.length;
+      if (name === 'stdout') { this.stdoutBytes += value.length; } else { this.stderrBytes += value.length; }
       if (value.length > 65536 - this.diagnosticBytes) { this.channel.fail(new Error('bootstrap_diagnostic_limit')); return; }
       this.diagnosticBytes += value.length;
       this.diagnostics += value.toString('utf8');
     });
-    stream.once('end', () => { if (name === 'stdout') this.stdoutEof = true; else this.stderrEof = true; });
-    stream.once('error', (error: Error) => this.channel.fail(error));
+    stream.once('end', () => { if (name === 'stdout') { this.stdoutEof = true; } else { this.stderrEof = true; } });
+    stream.once('error', (error: Error) => { this.channel.fail(error); });
   }
 
   private receive(value: unknown, size: number, imageId: string): void {
@@ -92,7 +92,7 @@ class FixtureClient implements FixtureController {
     const decoded = message(value);
     if (decoded.kind === 'prepared') {
       if (this.reference.mode !== 'create_new' || this.originalPrepared || decoded.binding.image_id !== imageId
-        || decoded.keeper_pid !== this.child.pid) throw new Error('original_prepared_identity_mismatch');
+        || decoded.keeper_pid !== this.child.pid) { throw new Error('original_prepared_identity_mismatch'); }
       this.originalPrepared = decoded;
       this.preparation.resolve(decoded);
       return;
@@ -105,9 +105,9 @@ class FixtureClient implements FixtureController {
 
   async dispatch(budgetMs: number): Promise<{ readonly permit: DispatchPermit; readonly transport: TransportWrite }> {
     integer(budgetMs, 100);
-    if (budgetMs > 5000) throw new Error('native_workload_budget_limit');
+    if (budgetMs > 5000) { throw new Error('native_workload_budget_limit'); }
     const prepared = await this.prepared;
-    if (this.originalPermit && this.originalBudget !== budgetMs) throw new Error('original_dispatch_budget_conflict');
+    if (this.originalPermit && this.originalBudget !== budgetMs) { throw new Error('original_dispatch_budget_conflict'); }
     if (!this.originalPermit) {
       const stamp = prepared.clock_observation;
       const expiry = integer(stamp.observed_ms + budgetMs, 1);
@@ -122,9 +122,9 @@ class FixtureClient implements FixtureController {
   }
 
   async write(requestId: string, bytes: Uint8Array): Promise<TransportWrite> {
-    if (!this.originalPermit) throw new Error('original_dispatch_required');
+    if (!this.originalPermit) { throw new Error('original_dispatch_required'); }
     key(requestId);
-    if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > 16384) throw new Error('native_input_limit');
+    if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > 16384) { throw new Error('native_input_limit'); }
     return this.channel.write({ protocol_version: 1, request: { kind: 'write', request_id: requestId, bytes_hex: Buffer.from(bytes).toString('hex') } });
   }
 
@@ -140,20 +140,20 @@ class FixtureClient implements FixtureController {
   disconnect(): void { this.channel.disconnect(); }
   /** Crash this retained TEST bootstrap Child; never a PID lookup. */
   crashBootstrapForTest(): void {
-    if (this.ended || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('original_bootstrap_already_exited');
-    if (!this.child.kill('SIGKILL')) throw new Error('original_bootstrap_signal_not_sent');
+    if (this.ended || this.child.exitCode !== null || this.child.signalCode !== null) { throw new Error('original_bootstrap_already_exited'); }
+    if (!this.child.kill('SIGKILL')) { throw new Error('original_bootstrap_signal_not_sent'); }
   }
 }
 
 export async function openFixtureClient(options: OpenFixtureOptions): Promise<FixtureController> {
   const selected = await select(options);
   const { reference } = selected;
-  if (selected.signal?.aborted) throw new Error('cancelled_before_bootstrap');
+  if (selected.signal?.aborted === true) { throw new Error('cancelled_before_bootstrap'); }
   const child = spawn(selected.keeperPath, ['--config', reference.configurationPath, '--control-fd', '3'], {
     cwd: reference.evidenceRoot, env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
   });
   const control = child.stdio[3];
-  if (control && !(control instanceof Duplex)) control.destroy();
+  if (control && !(control instanceof Duplex)) {control.destroy(); }
   // Once spawn returns its original Child, retain that owner and its close
   // observation even when bootstrap transport creation failed.
   return new FixtureClient(child, control instanceof Duplex ? control : undefined, reference, selected.imageId, selected.signal);

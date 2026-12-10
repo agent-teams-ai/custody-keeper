@@ -1,6 +1,6 @@
 # Custody Keeper native development preparation
 
-Status: **NATIVE TEST CANDIDATE — PRODUCTION AND BOOTSTRAP NOT QUALIFIED**. The first-party repository
+Status: **NATIVE TEST CANDIDATE — MIXED-STACK SOURCE CONFIGURED; ADMISSION NOT CLAIMED**. The first-party repository
 [`agent-teams-ai/custody-keeper`](https://github.com/agent-teams-ai/custody-keeper)
 was created on **2026-11-29 at 19:48:50 UTC**, repository ID **1477001557**,
 with default branch `main`. It owns this preparation for the native lane selected
@@ -173,27 +173,45 @@ copies that root into the original evidence artifact. Special files and symlinks
 are refused, with a 16 MiB bound. These are failure diagnostics, not proof that
 cleanup completed. Ordinary successful temporary roots are removed by the test.
 
-## Repository bootstrap remains pending
+## Repository bootstrap source configuration
 
 This intended owned native repository must complete the organization
 [new repository bootstrap](https://github.com/agent-teams-ai/.github/blob/main/docs/repository-admission.md#new-repository-bootstrap):
 full immutable FMS v1.1 adoption, Foundation quality/source coverage, the real
 native route, identity/registration and required-check enforcement. The current
-configuration adapter supports pnpm/Bun JavaScript and TypeScript projects.
-Rust is honestly **`unsupported_stack_pending`** until the owning reviewed native
-adapter exists. The fixture workflow is useful executable engineering evidence;
-it is not full bootstrap, repository qualification, FMS semantic conformance or
-production admission. An empty JavaScript package or placeholder gate would not
-resolve this requirement. This pending adapter does not prevent the authorized
-native implementation and exact fixture qualification from proceeding.
+[source decision](docs/decisions/0001-mixed-stack-bootstrap.md) configures the
+published Foundation 4.3.1 / FMS 0.4.14 / Stack 0.6.0 cohort and its actual
+mixed-stack route. The one owned
+[FMS adoption profile](architecture/feature-module-profile.json) binds that
+decision. The private root package checks both SDK modules, the finite
+native role/public-surface mapping, all three Cargo roots, historical sources,
+client qualification and repository tooling. No maintained source is excluded.
+
+The [ownership map](docs/architecture/mixed-stack-source-ownership.md) records
+the complete source census, original dual toolchains and running instructions.
+The unconditional [Repository Quality](.github/workflows/repository-quality.yml)
+job executes root `pnpm run check`, including the original client build/tests
+and complete existing native route. Foundation's protected typed lint applies
+to the runtime SDK boundaries; strict compiler coverage and actual original
+gates also cover development/test/tooling source. Those distinct observations
+must not be described as an all-source typed-lint result.
+
+The profile and final FMS join describe **source adoption configured for TEST**.
+They grant neither repository nor production admission. Exact published-source
+quality/native/relocation/Runtime checks, Central registration, installed remote
+enforcement and resulting-main verification remain explicit obligations. The
+canonical identity and admission callers are checked separately; workflow files
+alone do not install required checks.
 
 The bounded [Rust source-facts development tool](tools/rust-source-facts/README.md)
 now provides a concrete step toward that adapter: original Cargo/source
 observations, explicit refusals, and a public FMS kernel projection. Its separate
 `Rust Source Facts` workflow qualifies this tooling and retains original reports.
-The current repository still has no accepted Rust feature/role/surface profile;
-complete selected source observations do not close the bootstrap requirements
-above or change the native SDK's private TEST selection.
+Its original missing-profile refusal and `candidate-not-adopted` finite result
+remain scoped controls. The root adoption join binds the selected profile and
+complete source-quality inputs to fresh native receipts; it does not rewrite
+those historical or scoped results into production admission or change the
+native SDK's private TEST selection.
 
 ## Limits and continuation
 

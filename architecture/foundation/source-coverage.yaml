@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 5,
+  "budgetMs": 300000,
+  "sourcePolicyPath": "architecture/foundation/source-dependencies.yaml",
+  "suppressionPolicyPath": "architecture/foundation/suppression-governance.yaml",
+  "topologyPath": "architecture/foundation/source-topology.json",
+  "lintConfigPath": ".oxlintrc.json",
+  "toolchainConfigPath": "toolchain.config.json",
+  "scripts": {
+    "fast": "check:fast",
+    "full": "check",
+    "scope": "quality:scope",
+    "typed": "quality:typed"
+  },
+  "nativeChecks": [
+    {
+      "boundaryId": "native-oracle",
+      "script": "quality:native"
+    },
+    {
+      "boundaryId": "native-custody",
+      "script": "quality:native"
+    },
+    {
+      "boundaryId": "rust-facts-tooling",
+      "script": "quality:native"
+    }
+  ]
+}

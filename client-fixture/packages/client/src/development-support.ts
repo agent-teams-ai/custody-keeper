@@ -78,15 +78,15 @@ export interface OriginalDevelopmentObservation {
 }
 
 function same(actual: unknown, expected: unknown, reason: string): void {
-  if (!isDeepStrictEqual(actual, expected)) throw new Error(reason);
+  if (!isDeepStrictEqual(actual, expected)) { throw new Error(reason); }
 }
 function absolute(value: unknown): string {
   const path = text(value, 4096);
-  if (!isAbsolute(path)) throw new Error('absolute_development_path_required');
+  if (!isAbsolute(path)) { throw new Error('absolute_development_path_required'); }
   return path;
 }
 function boolean(value: unknown): boolean {
-  if (typeof value !== 'boolean') throw new Error('native_boolean_required');
+  if (typeof value !== 'boolean') { throw new Error('native_boolean_required'); }
   return value;
 }
 function nullableInteger(value: unknown, minimum = 0): number | null {
@@ -94,37 +94,50 @@ function nullableInteger(value: unknown, minimum = 0): number | null {
 }
 function snapshotArtifact(value: unknown): FixtureArtifact {
   const raw = object(value), keeper = object(raw.keeper), init = object(raw.init);
-  if (raw.kind !== 'native-development-fixture' || raw.protocolVersion !== 1 || raw.profile !== FIXTURE_PROFILE) throw new Error('fixture_artifact_required');
+  if (raw.kind !== 'native-development-fixture' || raw.protocolVersion !== 1 || raw.profile !== FIXTURE_PROFILE) { throw new Error('fixture_artifact_required'); }
   const imageId = text(raw.imageId, 71);
   const keeperPath = absolute(keeper.path), keeperSha = text(keeper.sha256, 64);
   const initPath = absolute(init.path), initSha = text(init.sha256, 64);
-  if (!/^sha256:[a-f0-9]{64}$/u.test(imageId) || !/^[a-f0-9]{64}$/u.test(keeperSha) || !/^[a-f0-9]{64}$/u.test(initSha)) throw new Error('exact_development_artifact_required');
+  if (!/^sha256:[a-f0-9]{64}$/u.test(imageId) || !/^[a-f0-9]{64}$/u.test(keeperSha) || !/^[a-f0-9]{64}$/u.test(initSha)) { throw new Error('exact_development_artifact_required'); }
   return Object.freeze({ kind: 'native-development-fixture', protocolVersion: 1, profile: FIXTURE_PROFILE, imageId,
     keeper: Object.freeze({ path: keeperPath, sha256: keeperSha }), init: Object.freeze({ path: initPath, sha256: initSha }) });
+}
+
+function developmentMode(value: unknown): 'hold' | 'echo' | 'node_document' {
+  const mode = value === undefined ? 'hold' : value;
+  if (mode !== 'hold' && mode !== 'echo' && mode !== 'node_document') {
+    throw new Error('closed_development_mode_required');
+  }
+  return mode;
+}
+
+function requireSyntheticPurpose(value: unknown): void {
+  if (value !== 'synthetic-workload') {
+    throw new Error('original_permit_purpose_mismatch');
+  }
 }
 
 /** Create only the private TEST configuration; the existing client owns launch. */
 export async function prepareDevelopmentFixture(input: PrepareDevelopmentFixtureOptions): Promise<DevelopmentFixture> {
   const raw = object(input);
-  if (raw.selection !== 'development-fixture') throw new Error('production_fixture_selection_refused');
-  if (process.platform !== 'linux') throw new Error('selected_linux_fixture_required');
-  if (Object.keys(raw).some(field => !['selection', 'evidenceRoot', 'name', 'artifact', 'docker', 'curl', 'endpoint', 'mode', 'replyLoss'].includes(field))) throw new Error('unexpected_development_option');
+  if (raw.selection !== 'development-fixture') { throw new Error('production_fixture_selection_refused'); }
+  if (process.platform !== 'linux') { throw new Error('selected_linux_fixture_required'); }
+  if (Object.keys(raw).some(field => !['selection', 'evidenceRoot', 'name', 'artifact', 'docker', 'curl', 'endpoint', 'mode', 'replyLoss'].includes(field))) { throw new Error('unexpected_development_option'); }
   // Snapshot caller-owned values before any asynchronous filesystem operation.
   const name = key(raw.name), parent = resolve(absolute(raw.evidenceRoot));
   const root = join(parent, name);
-  if (dirname(root) !== parent || root === parent) throw new Error('one_development_attempt_directory_required');
+  if (dirname(root) !== parent || root === parent) { throw new Error('one_development_attempt_directory_required'); }
   const artifact = snapshotArtifact(raw.artifact), docker = absolute(raw.docker), curl = absolute(raw.curl);
   const endpoint = text(raw.endpoint, 4096), suppliedMode = raw.mode, replyLoss = raw.replyLoss;
-  const mode = suppliedMode === undefined ? 'hold' : suppliedMode;
-  if (mode !== 'hold' && mode !== 'echo' && mode !== 'node_document') throw new Error('closed_development_mode_required');
-  if (replyLoss !== undefined && replyLoss !== 'start' && replyLoss !== 'input_progress') throw new Error('closed_reply_loss_required');
-  if (!endpoint.startsWith('unix://') || !isAbsolute(endpoint.slice(7))) throw new Error('development_unix_endpoint_required');
+  const mode = developmentMode(suppliedMode);
+  if (replyLoss !== undefined && replyLoss !== 'start' && replyLoss !== 'input_progress') { throw new Error('closed_reply_loss_required'); }
+  if (!endpoint.startsWith('unix://') || !isAbsolute(endpoint.slice(7))) { throw new Error('development_unix_endpoint_required'); }
   const config: JsonObject = Object.freeze({ docker, curl, endpoint, image: artifact.imageId, evidence: root, attempt: name, mode,
     ...(replyLoss === undefined ? {} : { reply_loss: replyLoss }) });
   const bytes = Buffer.from(`${JSON.stringify(config)}\n`);
-  if (bytes.length > 8192) throw new Error('bounded_fixture_config_required');
+  if (bytes.length > 8192) { throw new Error('bounded_fixture_config_required'); }
   const parentMetadata = await lstat(parent);
-  if (!parentMetadata.isDirectory() || parentMetadata.mode & 0o077 || parentMetadata.uid !== process.geteuid?.()) throw new Error('private_development_parent_required');
+  if (!parentMetadata.isDirectory() || parentMetadata.mode & 0o077 || parentMetadata.uid !== process.geteuid?.()) { throw new Error('private_development_parent_required'); }
   await mkdir(root, { mode: 0o700 });
   await chmod(root, 0o700);
   const configurationPath = join(root, 'config.json');
@@ -140,27 +153,27 @@ export async function awaitOriginalDevelopmentClose(client: FixtureController): 
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([client.closed, new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('development_original_wait_budget')), 15000);
+      timer = setTimeout(() => { reject(new Error('development_original_wait_budget')); }, 15000);
     })]);
-  } finally { if (timer) clearTimeout(timer); }
+  } finally { if (timer) { clearTimeout(timer); } }
 }
 
 async function originalReport(path: string): Promise<JsonObject> {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     const before = await file.stat();
-    if (!before.isFile() || before.size > 65536) throw new Error('bounded_original_report_required');
+    if (!before.isFile() || before.size > 65536) { throw new Error('bounded_original_report_required'); }
     const bytes = Buffer.alloc(65537);
     let length = 0;
     for (;;) {
       const read = await file.read(bytes, length, bytes.length - length);
       length += read.bytesRead;
-      if (length > 65536) throw new Error('bounded_original_report_required');
-      if (read.bytesRead === 0) break;
+      if (length > 65536) { throw new Error('bounded_original_report_required'); }
+      if (read.bytesRead === 0) { break; }
     }
     const after = await file.stat();
     if (length !== before.size || after.size !== before.size || after.dev !== before.dev || after.ino !== before.ino
-      || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs) throw new Error('original_report_changed');
+      || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs) { throw new Error('original_report_changed'); }
     const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)));
     return jsonObject(parsed);
   } finally { await file.close(); }
@@ -168,25 +181,25 @@ async function originalReport(path: string): Promise<JsonObject> {
 
 function writeObservation(value: unknown): DevelopmentWriteObservation {
   const raw = object(value), outcome = raw.outcome;
-  if (outcome !== 'pending' && outcome !== 'not_written' && outcome !== 'partial' && outcome !== 'pipe_written') throw new Error('native_write_outcome_required');
-  if (raw.effect_outcome !== 'unknown') throw new Error('native_write_effect_must_remain_unknown');
+  if (outcome !== 'pending' && outcome !== 'not_written' && outcome !== 'partial' && outcome !== 'pipe_written') { throw new Error('native_write_outcome_required'); }
+  if (raw.effect_outcome !== 'unknown') { throw new Error('native_write_effect_must_remain_unknown'); }
   const requestedBytes = integer(raw.requested_bytes), pipeWrittenBytes = integer(raw.pipe_written_bytes);
-  if (requestedBytes > 16384 || pipeWrittenBytes > requestedBytes) throw new Error('native_write_byte_bound');
+  if (requestedBytes > 16384 || pipeWrittenBytes > requestedBytes) { throw new Error('native_write_byte_bound'); }
   return Object.freeze({ requestId: key(raw.request_id), requestedBytes, pipeWrittenBytes, outcome, effectOutcome: 'unknown' });
 }
 function initObservation(value: unknown, attempt: string, prepared: Prepared, permit: DispatchPermit | undefined): DevelopmentInitObservation | null {
-  if (value === null) return null;
+  if (value === null) { return null; }
   const raw = object(value), purpose = raw.purpose;
-  if (raw.kind !== 'native_init_observation' || (purpose !== null && purpose !== 'synthetic-workload')) throw new Error('native_init_observation_required');
+  if (raw.kind !== 'native_init_observation' || (purpose !== null && purpose !== 'synthetic-workload')) { throw new Error('native_init_observation_required'); }
   const observedAttempt = raw.attempt === null ? null : key(raw.attempt), initPid = integer(raw.init_pid, 1);
-  if (observedAttempt !== null) same(observedAttempt, attempt, 'original_init_attempt_mismatch');
+  if (observedAttempt !== null) { same(observedAttempt, attempt, 'original_init_attempt_mismatch'); }
   same(initPid, prepared.init_pid, 'original_init_pid_mismatch');
   const absoluteDeadline = raw.absolute_deadline === null ? null : deadline(raw.absolute_deadline);
   if (absoluteDeadline !== null) {
-    if (!permit) throw new Error('original_dispatch_permit_required');
+    if (!permit) { throw new Error('original_dispatch_permit_required'); }
     same(absoluteDeadline, permit.deadline, 'original_init_deadline_mismatch');
   }
-  if (!Array.isArray(raw.writes) || raw.writes.length > 8) throw new Error('bounded_native_write_observations_required');
+  if (!Array.isArray(raw.writes) || raw.writes.length > 8) { throw new Error('bounded_native_write_observations_required'); }
   return Object.freeze({ attempt: observedAttempt, purpose, initPid, childPid: nullableInteger(raw.child_pid, 1), launches: integer(raw.launches),
     absoluteDeadline, rootReaped: boolean(raw.root_reaped), groupGone: boolean(raw.group_gone), stdinClosed: boolean(raw.stdin_closed),
     rootExitCode: nullableInteger(raw.root_exit_code, -2147483648), rootExitSignal: nullableInteger(raw.root_exit_signal, 1),
@@ -204,17 +217,17 @@ export async function observeOriginalDevelopmentFixture(input: {
   const { fixture, client } = input;
   const name = key(fixture.name), root = absolute(fixture.root), configurationPath = absolute(fixture.configurationPath);
   const configurationSha256 = text(fixture.configurationSha256, 64), imageId = text(fixture.artifact.imageId, 71);
-  if (!/^[a-f0-9]{64}$/u.test(configurationSha256) || !/^sha256:[a-f0-9]{64}$/u.test(imageId)) throw new Error('exact_original_fixture_required');
+  if (!/^[a-f0-9]{64}$/u.test(configurationSha256) || !/^sha256:[a-f0-9]{64}$/u.test(imageId)) { throw new Error('exact_original_fixture_required'); }
   same(configurationPath, join(root, 'config.json'), 'original_configuration_path_mismatch');
   const prepared = message(input.prepared);
-  if (prepared.kind !== 'prepared') throw new Error('original_prepared_required');
+  if (prepared.kind !== 'prepared') { throw new Error('original_prepared_required'); }
   same(client.reference, { attempt: name, purpose: 'synthetic-workload', evidenceRoot: root,
     configurationPath, configurationSha256, mode: 'create_new' }, 'original_client_reference_mismatch');
   same(prepared.binding.image_id, imageId, 'original_prepared_image_mismatch');
   const suppliedPermit = input.permit;
   let permit: DispatchPermit | undefined;
   if (suppliedPermit !== undefined) {
-    if (suppliedPermit.purpose !== 'synthetic-workload') throw new Error('original_permit_purpose_mismatch');
+    requireSyntheticPurpose(suppliedPermit.purpose);
     permit = Object.freeze({ attempt: key(suppliedPermit.attempt), purpose: suppliedPermit.purpose,
       binding: binding(suppliedPermit.binding), deadline: deadline(suppliedPermit.deadline) });
     same(permit.attempt, name, 'original_permit_attempt_mismatch');
@@ -224,7 +237,7 @@ export async function observeOriginalDevelopmentFixture(input: {
   }
   const close = await awaitOriginalDevelopmentClose(client);
   const report = await originalReport(join(root, 'report.json'));
-  if (report.kind !== 'host_keeper_test_observation' || report.scope !== 'live-owner-journal-test' || report.purpose !== 'synthetic-workload') throw new Error('original_keeper_observation_required');
+  if (report.kind !== 'host_keeper_test_observation' || report.scope !== 'live-owner-journal-test' || report.purpose !== 'synthetic-workload') { throw new Error('original_keeper_observation_required'); }
   same(report.attempt, name, 'original_report_attempt_mismatch');
   same(binding(report.binding), prepared.binding, 'original_report_binding_mismatch');
   same(report.keeper_pid, prepared.keeper_pid, 'original_report_keeper_mismatch');
@@ -234,7 +247,7 @@ export async function observeOriginalDevelopmentFixture(input: {
   same(report.time_namespace, prepared.time_namespace, 'original_report_clock_mismatch');
   const acceptedDeadline = report.accepted_deadline === null ? null : deadline(report.accepted_deadline);
   if (acceptedDeadline !== null) {
-    if (!permit) throw new Error('original_dispatch_permit_required');
+    if (!permit) { throw new Error('original_dispatch_permit_required'); }
     same(acceptedDeadline, permit.deadline, 'original_report_deadline_mismatch');
   }
   const release = object(report.release);

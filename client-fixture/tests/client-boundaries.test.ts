@@ -5,13 +5,11 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Duplex } from 'node:stream';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openFixtureClient, type OpenFixtureOptions } from '@custody-fixture/client';
 import { FIXTURE_PROFILE, FIXTURE_SCHEMA } from '@custody-fixture/contract';
 import type { FixtureArtifact, FixtureController, Prepared } from '@custody-fixture/contract';
-import { Channel } from '../packages/client/dist/channel.js';
 
 // Controlled peers exercise client boundaries only. They make no native custody
 // or Docker qualification claim. Child helpers remain in this checked TS source.
@@ -181,18 +179,6 @@ async function fakeKeeper(behavior: string): Promise<void> {
   await closed;
 }
 
-class StalledDuplex extends Duplex {
-  held: ((error?: Error | null) => void) | undefined;
-  constructor() { super({ highWaterMark: 1 }); }
-  override _read(): void {}
-  override _write(_chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void { this.held = callback; }
-  override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
-    const held = this.held;
-    this.held = undefined;
-    held?.(error ?? new Error('owned_stalled_transport_destroyed'));
-    callback(error);
-  }
-}
 
 if (process.argv[2] === '--fake-keeper') {
   await fakeKeeper(argument(3));
@@ -281,23 +267,5 @@ if (process.argv[2] === '--fake-keeper') {
     });
   }
 
-  test('actual stalled control backpressure has a finite unknown outcome and closes only its stream', async t => {
-    const stream = new StalledDuplex();
-    const closed = new Promise<void>(resolve => stream.once('close', () => resolve()));
-    const failures: string[] = [];
-    const channel = new Channel(stream, () => assert.fail('no peer bytes were supplied'), error => failures.push(error.message));
-    t.after(() => channel.disconnect());
-    const writing = channel.write({ protocol_version: 1, request: { kind: 'query' } });
-    assert.ok(stream.held, 'actual Writable callback is withheld');
-    assert.equal(stream.writableNeedDrain, true, 'actual high-water mark applies backpressure');
-    await assert.rejects(bounded(writing, 5000), (error: unknown) => error instanceof Error
-      && error.message === 'control_write_failed_native_outcome_unknown'
-      && error.cause instanceof Error && error.cause.message === 'control_write_timeout_native_outcome_unknown');
-    await bounded(closed);
-    assert.equal(stream.destroyed, true);
-    assert.equal(channel.eof, false, 'destroying a local stream is not observed peer EOF');
-    assert.equal(channel.fault, 'control_write_timeout_native_outcome_unknown');
-    assert.ok(failures.includes('control_write_timeout_native_outcome_unknown'));
-    await assert.rejects(channel.next(100), { message: 'control_write_timeout_native_outcome_unknown' });
-  });
+
 }

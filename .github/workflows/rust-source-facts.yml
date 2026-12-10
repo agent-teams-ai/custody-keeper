@@ -64,7 +64,8 @@ jobs:
             cargo +1.97.1 --version
             node --version
             pnpm --version
-            sha256sum fixture-oracle/Cargo.lock init-fixture/Cargo.lock tools/rust-source-facts/Cargo.lock tools/rust-source-facts/pnpm-lock.yaml
+            printf 'typescript_install_owner=root-workspace\nretained_standalone_lock=tools/rust-source-facts/pnpm-lock.yaml\n'
+            sha256sum fixture-oracle/Cargo.lock init-fixture/Cargo.lock tools/rust-source-facts/Cargo.lock pnpm-lock.yaml tools/rust-source-facts/pnpm-lock.yaml
           } | tee "$KEEPER_RUST_FACTS_EVIDENCE/identity.txt"
       - name: Fetch the exact three Cargo dependency closures
         shell: bash
@@ -90,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            pnpm --dir tools/rust-source-facts install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+            pnpm install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
             pnpm --dir tools/rust-source-facts check
           } 2>&1 | tee "$KEEPER_RUST_FACTS_EVIDENCE/typescript-checks.log"
       - name: Observe the actual two native source roots

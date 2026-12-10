@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "censusRoots": [
+    "client-fixture",
+    "client-fixture/packages",
+    "fixture-oracle",
+    "fixture-oracle/crates/guardian/src/bin/negotiated-guardian-fixture.rs",
+    "init-fixture",
+    "init-fixture/src",
+    "scripts",
+    "tools/rust-source-facts"
+  ],
+  "packageRoots": [
+    ".",
+    "client-fixture",
+    "client-fixture/packages/client",
+    "client-fixture/packages/contract",
+    "fixture-oracle/crates/guardian",
+    "init-fixture",
+    "tools/rust-source-facts"
+  ],
+  "sourceRoots": [
+    "client-fixture/packages/client/src",
+    "client-fixture/packages/contract/src",
+    "fixture-oracle/crates/atomic-state-file/src",
+    "fixture-oracle/crates/boundary-protocol/src",
+    "fixture-oracle/crates/guardian/src",
+    "fixture-oracle/crates/supervisor/src",
+    "init-fixture/src",
+    "tools/rust-source-facts/src"
+  ],
+  "testRoots": [
+    "client-fixture/packages/client/tests",
+    "client-fixture/tests",
+    "fixture-oracle/crates/guardian/tests",
+    "fixture-oracle/crates/guardian/tests/negotiated_fixture.rs",
+    "fixture-oracle/crates/supervisor/tests",
+    "init-fixture/tests",
+    "scripts/tests",
+    "tools/rust-source-facts/tests"
+  ],
+  "excludedRoots": [],
+  "toolingFiles": [
+    "scripts/bootstrap-inputs.ts",
+    "scripts/check-client-tooling.ts",
+    "scripts/check-feature-modules.ts",
+    "scripts/check-native-fixtures.ts",
+    "scripts/check-source-census.ts",
+    "scripts/check-source-topology.ts",
+    "scripts/tests/bootstrap-source.test.ts"
+  ],
+  "derivedFrom": [
+    {
+      "path": "architecture/feature-module-profile.json",
+      "sha256": "2cb1e26d570a86ee6d706d695a6948820d0cc0554e9fbb33c166ca5ef39c120a"
+    },
+    {
+      "path": "architecture/foundation/source-census.json",
+      "sha256": "9e10d43ce81b54f7aa4222b2c04c81a0d565b2a04d9bc62c9da3ac25af9329b2"
+    },
+    {
+      "path": "architecture/foundation/source-coverage.yaml",
+      "sha256": "4b6124a9c17e5060bb7277ee31db13657c8bb6e04eb632482bd4fafeda22ac1d"
+    },
+    {
+      "path": "architecture/foundation/source-dependencies.yaml",
+      "sha256": "79c74bbba1dc8a1ef12a3e103af05477566160c6d2cfb8bae3d7f4b7c060be5a"
+    }
+  ]
+}

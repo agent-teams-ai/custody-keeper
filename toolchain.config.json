@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "profile": "typescript-node",
+  "typecheck": {
+    "projects": [
+      "tsconfig.json",
+      "client-fixture/packages/contract/tsconfig.json",
+      "client-fixture/packages/client/tsconfig.json",
+      "client-fixture/tsconfig.json",
+      "client-fixture/tsconfig.node-payload.json",
+      "tools/rust-source-facts/tsconfig.json"
+    ]
+  },
+  "lint": {
+    "config": ".oxlintrc.json",
+    "paths": [
+      "scripts",
+      "client-fixture",
+      "tools/rust-source-facts"
+    ]
+  },
+  "format": {
+    "paths": [
+      "scripts",
+      "architecture",
+      "package.json",
+      "foundation.config.yaml",
+      "toolchain.config.json",
+      "tsconfig.json",
+      ".oxlintrc.json",
+      "pnpm-workspace.yaml",
+      ".github/workflows/repository-quality.yml"
+    ]
+  }
+}

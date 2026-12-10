@@ -1,6 +1,13 @@
 # Keeper: minimal remaining mixed-stack bootstrap
 
-Status: **PROPOSED; NOT ADOPTED**. This records a staged engineering plan,
+Current engineering continuation: the bounded root source configuration is
+recorded in [ADR 0001](../decisions/0001-mixed-stack-bootstrap.md) and the
+[source ownership map](mixed-stack-source-ownership.md). That continuation uses
+the published 4.3.1 / 0.4.14 / 0.6.0 cohort and preserves the product/remote
+admission boundaries below. Its actual checks must qualify on the published
+source; no earlier review or run is relabeled as that result.
+
+Historical plan status: **PROPOSED; NOT ADOPTED**. This records a staged engineering plan,
 not authorization to implement every row or a production-policy decision.
 The original read-only review below is bound to source `93c57ec` and has SHA256
 `3d1ea355f3b6a77e8580f3c9fe0b215d2c2b45d1bb2158e3472606b8d3dcd0e3`.

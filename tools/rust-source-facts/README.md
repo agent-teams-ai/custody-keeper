@@ -49,8 +49,8 @@ unobserved generated reference are failures, not empty edges.
 Each output keeps source completeness separate from architecture. The public
 FMS kernel remains the only FMS rule implementation. It consumes explicit
 consumer-owned file/feature/role/surface facts and the resolved graph. This
-repository does not currently have an accepted Rust FMS layout profile. The
-adapter must refuse a missing mapping rather than assign invented production
+collector's standalone route intentionally does not select a Rust FMS layout
+profile. The adapter must refuse a missing mapping rather than assign invented production
 roles to the retained oracle or to mixed-purpose files. A complete selected
 source graph can therefore coexist with an unsuccessful architecture result.
 
@@ -131,7 +131,7 @@ cargo fmt --manifest-path tools/rust-source-facts/Cargo.toml --all -- --check
 cargo clippy --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml --all-targets -- -D warnings
 cargo test --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml -- --test-threads=1
 cargo build --locked --offline --jobs 1 --manifest-path tools/rust-source-facts/Cargo.toml
-pnpm --dir tools/rust-source-facts install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
+pnpm install --frozen-lockfile --ignore-scripts --engine-strict --strict-peer-dependencies
 pnpm --dir tools/rust-source-facts check
 node tools/rust-source-facts/collect.ts ROOT EVIDENCE RUSTC CARGO PRODUCER CARGO_HOME
 ```
@@ -147,11 +147,25 @@ exit/signal/close facts, executable digests and source snapshots are retained.
 
 The source command exits zero only for complete selected source observations.
 `source-result.json` separately retains the architecture refusal or kernel
-result, and always records `repositoryAdmission: false`. This checkout ships
-no accepted Keeper FMS profile. The public-kernel positive and negative
-fixtures are development controls, not such a profile.
+result, and always records `repositoryAdmission: false`. The public-kernel
+positive and negative fixtures are development controls. The separate root
+[source adoption decision](../../docs/decisions/0001-mixed-stack-bootstrap.md)
+selects the exact owned profile and joins this tool's fresh output to the
+complete source census and original native checks; it does not change this
+standalone collector contract.
 
 ## Proposed finite module candidate
+
+### Current workspace installation owner
+
+The root mixed-stack continuation makes this private tool an actual workspace
+dependency with three explicit source subpath exports. Current qualification
+uses Node 26.12.1 / pnpm 11.28.10 and the **root `pnpm-lock.yaml`** frozen install,
+then runs this package's original check and native collector. The nested lock
+and workspace policy are retained standalone snapshots. They do not describe
+the executed current install: the root FMS 0.4.14 instance also has the root's
+optional EF 4.3.1 peer binding. Source Facts CI records both lock identities and
+names the root as installer. The separate Node24 client keeps its original lock.
 
 `keeper-module-candidate.ts` is a separate source-only candidate check. It reads
 the original two-root evidence without launching Cargo, the observer, native
@@ -195,7 +209,11 @@ source checkpoint: strict TypeScript, all 18 test groups, fresh 46-file source
 collection and both kernel views for each checked module passed locally with
 the original FMS 0.4.11 pin. Its 1,641 owned edges and 5,440 external references
 come from the new observations, not from relabeled historical evidence.
-The final published source still needs its ordinary hosted qualification; the
-third Rust root, real SDK source, other tooling, Foundation admission, native
-release and product policy remain separate obligations. A local candidate PASS
-does not change either admission field or repair the existing native failures.
+The root bootstrap continuation now uses FMS 0.4.14 for both the source tool and
+root public kernel, preserving the original Rust/source contracts and regression
+controls. Its full route covers the third Rust root, both actual SDKs and other
+maintained tooling. The root result is `source-adoption-configured_TEST` and
+requires current native receipts; this finite subresult remains
+`candidate-not-adopted`. Exact published-source qualification, remote admission,
+native release and product policy remain separate obligations. Neither a local
+candidate PASS nor the new source configuration closes old failure/debt records.
