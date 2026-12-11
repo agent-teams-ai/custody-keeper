@@ -1,6 +1,28 @@
 # Custody Keeper native development preparation
 
-Status: **PREPARED_NOT_QUALIFIED**. The private first-party repository
+## Status — PAUSED until the owner's explicit «ГО»
+
+**Owner instruction, 2026-12-11: all development of this repository is paused.**
+Resume only after the owner explicitly says **«ГО»** for this repository and
+identifies the work to resume. A roadmap, an earlier task, a passing check, or
+a generic instruction to continue is not that authorization.
+
+The pause includes implementation, refactoring, dependency updates, integration,
+TEST fixtures and qualification campaigns, CI/tooling development, and merging
+or releasing those changes. Keep existing implementation PRs on hold. The current
+request authorizes only recording this pause in the README and PR descriptions,
+including delivery of that documentation; it does not resume development.
+
+Live-update-first remains the shared architectural rule across the ecosystem.
+It does not transfer Keeper or Runtime responsibilities to LMU, and it does not
+authorize work in either paused repository. Existing architecture decisions,
+plans and evidence remain reference material; their continuation instructions
+are inactive until the explicit owner «ГО».
+
+## Retained preparation checkpoint
+
+Status at the retained preparation checkpoint: **PREPARED_NOT_QUALIFIED**.
+The private first-party repository
 [`agent-teams-ai/custody-keeper`](https://github.com/agent-teams-ai/custody-keeper)
 was created on **2026-11-29 at 19:48:50 UTC**, repository ID **1477001557**,
 with default branch `main`. It owns this preparation for the native lane selected
@@ -149,8 +171,8 @@ Rust is honestly **`unsupported_stack_pending`** until the owning reviewed nativ
 adapter exists. The fixture workflow is useful executable engineering evidence;
 it is not full bootstrap, repository qualification, FMS semantic conformance or
 production admission. An empty JavaScript package or placeholder gate would not
-resolve this requirement. This pending adapter does not prevent the authorized
-native implementation and exact fixture qualification from proceeding.
+resolve this requirement. After the explicit owner «ГО», this pending adapter does not prevent the
+separately authorized native implementation and exact fixture qualification.
 
 ## Limits and continuation
 
@@ -167,8 +189,9 @@ development fixtures. Negotiated header behavior does not establish the complete
 independently frozen N/N-1 production client/server matrix. No production package
 or Runtime adapter may select this binary as a fallback.
 
-After source review and genuine hosted qualification, continue the same native
-lane with the init stream/process slice and keeper Docker/journal/deadline slice
+After the explicit owner «ГО», source review and genuine hosted qualification,
+the resumed scope may continue the same native lane with the init stream/process
+slice and keeper Docker/journal/deadline slice
 described in [NATIVE-CONTRACT.md](NATIVE-CONTRACT.md). Runtime ordinary Linux
 profile, credential mapping and authority receipts remain separate owner work.
 H2's application-controlled continuing-turn loop belongs to its Host; this native
